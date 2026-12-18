@@ -1,4 +1,4 @@
-# Starfarer Idle
+# Lagrange Idle
 
 Android idle game, playable offline. Game code is HTML/JS in `src/`, hosted in a WebView (`android/`).
 

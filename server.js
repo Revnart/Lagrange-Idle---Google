@@ -24,5 +24,5 @@ app.use((req, res, next) => {
 });
 
 app.listen(PORT, HOST, () => {
-  console.log(`Starfarer Idle listening on http://${HOST}:${PORT}`);
+  console.log(`Lagrange Idle listening on http://${HOST}:${PORT}`);
 });

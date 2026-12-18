@@ -1,8 +1,94 @@
 /* UI: renders HTML strings and patches the DOM in place so taps are never lost. */
 const SAVE_KEY = 'starfall.save.v1';
+const THEME_KEY = 'lagrange.theme.v1';
+const NOTIF_KEY = 'lagrange.notif.v1';
+const VER_KEY = 'lagrange.version.v1';
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const now = () => Date.now();
+
+const THEMES = [
+  {id:'lagrange', n:'Lagrange Blue', sw:['#0a0c0f','#4a9eff','#8fae8b']},
+  {id:'dark-plus', n:'Dark+ (VS Code)', sw:['#1e1e1e','#3794ff','#4ec9b0']},
+  {id:'one-dark', n:'One Dark Pro', sw:['#282c34','#61afef','#98c379']},
+  {id:'dracula', n:'Dracula', sw:['#282a36','#bd93f9','#50fa7b']},
+  {id:'monokai', n:'Monokai', sw:['#272822','#f92672','#a6e22e']},
+  {id:'nord', n:'Nord', sw:['#2e3440','#88c0d0','#a3be8c']},
+  {id:'solarized', n:'Solarized Dark', sw:['#002b36','#268bd2','#859900']},
+  {id:'gruvbox', n:'Gruvbox Dark', sw:['#282828','#fabd2f','#b8bb26']},
+  {id:'tokyo', n:'Tokyo Night', sw:['#1a1b26','#7aa2f7','#9ece6a']},
+  {id:'catppuccin', n:'Catppuccin Mocha', sw:['#1e1e2e','#cba6f7','#a6e3a1']},
+  {id:'light-plus', n:'Light+ (VS Code)', sw:['#f3f3f3','#0066b8','#147a56']},
+  {id:'astro-red', n:'Astro Red (Night)', sw:['#000000','#e60000','#850000']}
+];
+let curTheme = 'lagrange';
+try { const t = localStorage.getItem(THEME_KEY); if (THEMES.some(x => x.id === t)) curTheme = t; } catch (e) {}
+const TC = {acc:'#4a9eff', line:'#22272f', text:'#dbe4f8', mute:'#8c96a6', ok:'#8fae8b', blue:'#7e9cb8', star1:'#ffffff', star2:'#9ec5ff', bg:'#0a0c0f'};
+function applyTheme(id, persist = true) {
+  if (!THEMES.some(x => x.id === id)) id = 'lagrange';
+  curTheme = id;
+  if (id === 'lagrange') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', id);
+  if (persist) try { localStorage.setItem(THEME_KEY, id); } catch (e) {}
+  const cs = getComputedStyle(document.documentElement), g = (k, d) => cs.getPropertyValue(k).trim() || d;
+  TC.acc = g('--map-acc', TC.acc); TC.line = g('--map-line', TC.line); TC.text = g('--map-text', TC.text);
+  TC.mute = g('--map-mute', TC.mute); TC.ok = g('--map-ok', TC.ok); TC.blue = g('--map-blue', TC.blue);
+  TC.star1 = g('--star1', '#ffffff'); TC.star2 = g('--star2', '#9ec5ff'); TC.bg = g('--bg', '#0a0c0f');
+  const mt = $('meta[name="theme-color"]'); if (mt) mt.setAttribute('content', TC.bg);
+}
+
+let notifOn = false, notifMsg = '', notifTimer = null, notifVoyTimer = null, notifSkillTimer = null, lastNotifId = '';
+try { notifOn = localStorage.getItem(NOTIF_KEY) === '1'; } catch (e) {}
+const notifSupported = () => typeof Notification !== 'undefined';
+const notifPerm = () => notifSupported() ? Notification.permission : 'unsupported';
+const notifActive = () => notifOn && notifPerm() === 'granted';
+const saveNotif = () => { try { localStorage.setItem(NOTIF_KEY, notifOn ? '1' : '0'); } catch (e) {} };
+function scheduleNotifs() {
+  clearTimeout(notifTimer); clearTimeout(notifVoyTimer); clearTimeout(notifSkillTimer);
+  notifTimer = notifVoyTimer = notifSkillTimer = null;
+  if (!notifActive()) return;
+  const t = now(), sp = BETA_ON ? gameSpeed : 1;
+  if (S.mis) notifTimer = setTimeout(() => loop(), Math.max(0, (S.mis.end - t) / sp) + 150);
+  if (S.voy) notifVoyTimer = setTimeout(() => loop(), Math.max(0, (S.voy.end - t) / sp) + 150);
+  if (S.training) notifSkillTimer = setTimeout(() => loop(), Math.max(0, (S.training.end - t) / sp) + 150);
+}
+function sendNotif(title, body, tag, force = false, tab = 'map', sub = null) {
+  if (!notifActive()) return false;
+  if (!force && !document.hidden && document.hasFocus()) return false;
+  if (tag && !force && lastNotifId === tag) return false;
+  if (tag && !force) lastNotifId = tag;
+  try {
+    const n = new Notification(title, {body, tag: tag || 'lagrange-idle'});
+    n.onclick = () => { try { window.focus(); } catch (e) {} n.close(); ui.tab = tab; if (sub) ui.sub[tab] = sub; render(); };
+    return true;
+  } catch (e) {
+    notifMsg = 'Notifications are unavailable in this browser context.';
+    return false;
+  }
+}
+async function toggleNotif() {
+  notifMsg = '';
+  if (!notifSupported()) { notifMsg = 'System notifications are not supported in this browser.'; render(); return; }
+  if (notifActive()) {
+    notifOn = false; saveNotif(); scheduleNotifs(); toast('Mission notifications off'); render(); return;
+  }
+  let p = notifPerm();
+  if (p === 'default') {
+    try {
+      p = await new Promise(res => {
+        const r = Notification.requestPermission(res);
+        if (r && typeof r.then === 'function') r.then(res, () => res('denied'));
+      });
+    } catch (e) { p = 'denied'; }
+  }
+  if (p === 'granted') {
+    notifOn = true; saveNotif(); scheduleNotifs(); toast('Mission notifications on');
+  } else {
+    notifOn = false; saveNotif();
+    notifMsg = 'Blocked by the browser. Allow notifications in site settings (or open the app in a separate tab).';
+  }
+  render();
+}
 
 function loadState() {
   try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && s.v === 1) return Object.assign(newState(now()), s); } catch (e) {}
@@ -17,27 +103,35 @@ function save() { if (!wiped) try { localStorage.setItem(SAVE_KEY, JSON.stringif
 window.gameSave = () => { save(); Cloud.sync(); };
 Cloud.init({
   read:() => ({savedAt: now(), state: S}),
-  write:d => { if (d && d.state && d.state.v === 1) { Object.assign(S, newState(now()), d.state); save(); } },
+  write:d => { if (d && d.state && d.state.v === 1) { Object.assign(S, newState(now()), d.state); save(); scheduleNotifs(); } },
   changed:() => { if (typeof render === 'function') { showConflict(); render(); } }
 });
 
-const ui = {guide:false, tab:'base', sub:{base:'fac', map:'mis', ship:'ship', lab:'tech', hq:'crew'}, mode:1, sys:null, branch:'p', confirm:null};
+const ui = {guide:false, tab:'base', sub:{base:'fac', map:'mis', ship:'ship', lab:'tech', hq:'crew'}, mode:1, sys:null, branch:'p', skBranch:'ops', skSel:{}, confirm:null};
 
 /* ---------- helpers ---------- */
-const costHTML = c => '<span class="cost">' + Object.entries(c).map(([k, v]) =>
-  `<span class="${S.res[k] >= v ? '' : 'no'}" style="${S.res[k] >= v ? 'color:' + RES[k].c : ''}">${fmt(v)} ${RES[k].s}</span>`).join('') + '</span>';
+const rCol = k => `var(--r-${k},${RES[k].c})`;
+const rarCol = i => `var(--rar-${i},${RARITY[i].c})`;
+const costHTML = c => G.free ? '<span class="cost"><span style="color:var(--warn)">Free</span></span>'
+  : '<span class="cost">' + Object.entries(c).map(([k, v]) =>
+    `<span class="${S.res[k] >= v ? '' : 'no'}" style="${S.res[k] >= v ? 'color:' + rCol(k) : ''}">${fmt(v)} ${RES[k].s}</span>`).join('') + '</span>';
 const btn = (act, ok, label, cost) => `<button class="buy ${ok ? 'ok' : ''}" data-a="${act}"><strong>${label}</strong>${cost ? costHTML(cost) : ''}</button>`;
 const wide = (act, ok, label, cost) => `<button class="buy wide ${ok ? 'ok' : ''}" data-a="${act}"><strong>${label}</strong>${cost ? costHTML(cost) : ''}</button>`;
 const subs = (tab, list) => '<div class="sub">' + list.map(([id, n, dot]) =>
   `<button class="${ui.sub[tab] === id ? 'on' : ''}" data-a="sub:${id}">${n}${dot ? '<em class="dot"></em>' : ''}</button>`).join('') + '</div>';
-const gotHTML = got => Object.entries(got).map(([k, v]) => `<span style="color:${RES[k].c}">+${fmt(v)} ${RES[k].s}</span>`).join(' · ');
-const seg = () => '<div class="seg">' + [1, 10, 'max'].map(m => `<button class="${ui.mode === m ? 'on' : ''}" data-a="mode:${m}">×${m}</button>`).join('') + '</div>';
+const gotHTML = got => Object.entries(got).map(([k, v]) => `<span style="color:${rCol(k)}">+${fmt(v)} ${RES[k].s}</span>`).join(' · ');
+const seg = pin => `<div class="seg${pin ? ' pin' : ''}">${pin ? '<span class="d">Build amount</span>' : ''}` + [1, 10, 'max'].map(m => `<button class="${ui.mode === m ? 'on' : ''}" data-a="mode:${m}">×${m}</button>`).join('') + '</div>';
 const pct = x => (x * 100 < 10 ? (x * 100).toFixed(1) : Math.round(x * 100)) + '%';
+const fmtD = v => v > 0 && v < 1 ? (v < 0.01 ? '&lt;0.01' : String(+v.toFixed(2))) : fmt(v);
+const fmtPct = x => x < 0.0005 ? '+&lt;0.1%' : (x < 0.999 && Math.round(x * 100) === 100 ? '+99.9%' : '+' + pct(x));
+const fmtMul = x => x < 10 ? String(+x.toFixed(2)) : x < 100 ? String(+x.toFixed(1)) : fmt(x);
 const bar = p => `<div class="bar"><i style="width:${Math.min(100, p * 100).toFixed(1)}%"></i></div>`;
+const droneFree = () => ROCKS.filter(a => S.done[a.at]).reduce((t, a) => t + Math.max(0, G.slots(a) - (S.rocks[a.id] || 0)), 0);
+const droneAlert = (free = droneFree()) => !!S.done.neo && G.idle() > 0 && free > 0;
 const effName = {cr:'credits', metal:'metals', ice:'water ice', sci:'science', he3:'helium-3', am:'antimatter'};
 
 /* ---------- guides ---------- */
-const guideKey = () => ui.tab === 'lab' ? 'lab.tech' : ui.tab + '.' + ui.sub[ui.tab];
+const guideKey = () => ui.tab + '.' + ui.sub[ui.tab];
 function guideCard() {
   const k = guideKey(), g = GUIDE[k], open = !S.seen[k] || ui.guide;
   if (!open) return `<button class="about" data-a="about"><span>About this panel</span><span class="imp${g.imp}">${IMP[g.imp]}</span></button>`;
@@ -49,9 +143,10 @@ function vBase(rt) {
   const s = ui.sub.base;
   let h = '';
   const ups = G.upgradesAvailable().sort((a, b) => Object.values(a.cost)[0] - Object.values(b.cost)[0]);
-  h = subs('base', [['fac','Facilities'], ['mine','Mining', S.done.neo && G.idle() > 0], ['up','Upgrades', ups.some(u => G.can(u.cost))]]);
+  const freeSites = droneFree();
+  h = subs('base', [['fac','Facilities'], ['mine','Mining', droneAlert(freeSites)], ['up','Upgrades', ups.some(u => G.can(u.cost))]]);
   if (s === 'fac') {
-    h += `<div class="grid-line"><span>Energy grid ${fmt(rt.energy)}</span><b>+${pct(rt.grid - 1)} all production</b></div>` + seg();
+    h += `<div class="grid-line"><span>Energy grid ${fmt(rt.energy)}</span><b>+${pct(rt.grid - 1)} all production</b></div>` + seg(true);
     for (const z of ZONES) {
       if (!G.zoneOpen(z.id)) { h += `<h2>${z.n}<span>locked</span></h2><div class="card locked"><div class="d">Fly to ${MISSIONS.find(m => m.id === z.req).n} to open.</div></div>`; break; }
       h += `<h2>${z.n}</h2>`;
@@ -68,7 +163,7 @@ function vBase(rt) {
     if (!S.done.neo) h += '<div class="card"><div class="t">Asteroid mining is locked</div><div class="d">Reach the Near-Earth Asteroids (Map tab) to start building mining drones.</div></div>';
     else {
       const q = G.droneQuote(ui.mode), nx = MILES.find(m => m > S.drones);
-      h += seg() + `<div class="card"><div class="row"><div class="n">${S.drones}</div><div class="grow"><div class="t">Mining drones</div><div class="d">${G.idle()} idle${G.idle() > 0 && S.autoAssign ? ' (all sites full)' : ''}${nx ? ' · fleet yield ×2 at ' + nx : ''}</div></div>${btn('drone', q.ok, 'Build ×' + q.n, q.cost)}</div>${wide('auto', !S.autoAssign || G.idle() > 0, S.autoAssign ? 'Auto-assign is on' : 'Auto-assign drones')}</div>`;
+      h += seg() + `<div class="card"><div class="row"><div class="n">${S.drones}</div><div class="grow"><div class="t">Mining drones</div><div class="d">${G.idle()} idle${G.idle() > 0 && freeSites === 0 ? ' (all sites full)' : ''}${nx ? ' · fleet yield ×2 at ' + nx : ''}</div></div>${btn('drone', q.ok, 'Build ×' + q.n, q.cost)}</div>${wide('auto', !S.autoAssign || (G.idle() > 0 && freeSites > 0), S.autoAssign ? 'Auto-assign is on' : 'Auto-assign drones')}</div>`;
       for (const a of ROCKS) {
         const open = S.done[a.at], n = S.rocks[a.id] || 0;
         const y = Object.entries(a.y).map(([k, v]) => `${fmt(v * rt.md.mult[k] * rt.md.mine * G.droneMult() * rt.grid)} ${effName[k]}`).join(', ');
@@ -76,15 +171,76 @@ function vBase(rt) {
       }
     }
   } else {
-    if (!ups.length) h += '<div class="card"><div class="d">No upgrades on offer right now. Build more facilities to unlock them.</div></div>';
+    const pb = (cost, gains) => {
+      const ks = Object.keys(cost).filter(k => cost[k] > 0);
+      if (!ks.length || !ks.every(k => gains[k] > 0)) return '';
+      const sec = Math.max(...ks.map(k => cost[k] / gains[k]));
+      return isFinite(sec) && sec > 0 && sec < 365 * 86400 ? `Pays back in ${fmtT(sec)}` : '';
+    };
+    if (!ups.length) h += '<div class="card"><div class="d">No upgrades on offer right now. Build more facilities, drones, or reach new destinations to unlock them.</div></div>';
     for (const u of ups) {
-      const f = FAC.find(f => f.id === u.fac);
-      let what = f ? f.n + ' output ×2' : `Launch tap ×${u.mult}, payload +10 s`;
-      if (f && f.pow > 0) what = `${f.n} energy ×2: +${pct(G.gridGain(f.pow * (S.fac[f.id] || 0) * G.facMult(f) * rt.md.power, rt.energy))} all production`;
-      h += `<div class="card"><div class="row"><div class="grow"><div class="t">${u.n}</div><div class="d">${what}</div></div>${btn('up:' + u.id, G.can(u.cost), 'Buy', u.cost)}</div></div>`;
+      const f = u.fac ? FAC.find(f => f.id === u.fac) : null;
+      let sub = '', gain = '', extra = '';
+      if (f && f.pow > 0) {
+        const n = S.fac[f.id] || 0, oneE = f.pow * G.facMult(f) * rt.md.power, addE = oneE * n;
+        const rel = G.gridGain(addE, rt.energy), gains = {};
+        for (const k of KEYS) if (rt.r[k] > 0) gains[k] = rt.r[k] * rel;
+        const res = Object.entries(gains).map(([k, v]) => `<span style="color:${rCol(k)}">+${fmtD(v)} ${RES[k].s}/s</span>`).join(' · ');
+        sub = `${f.n} ×2 energy · ${n} built (${fmt(rt.energy)} → ${fmt(rt.energy + addE)})`;
+        gain = `<div class="d" style="color:var(--ok);margin-top:2px">${fmtPct(rel)} all production (+${fmt(addE)} energy)</div>`;
+        const notes = [res, pb(u.cost, gains)].filter(Boolean);
+        if (notes.length) extra = `<div class="d">${notes.join(' · ')}</div>`;
+      } else if (f) {
+        const n = S.fac[f.id] || 0, entries = Object.entries(rt.per[f.id]), gains = {};
+        for (const [k, one] of entries) gains[k] = one * n;
+        const res = entries.map(([k, one]) => {
+          const add = one * n, tot = rt.r[k] || 0, share = tot > 0 ? add / tot : 0;
+          return `<span style="color:${rCol(k)}">+${fmtD(add)} ${RES[k].s}/s</span> (${fmtD(tot)} → ${fmtD(tot + add)}, ${fmtPct(share)})`;
+        }).join('<br>');
+        const each = entries.map(([k, one]) => `${fmtD(one)} → ${fmtD(one * 2)} ${RES[k].s}/s`).join(' · ');
+        const showEach = n > 1 || entries.some(([k, one]) => (rt.r[k] || 0) > one * n * 1.001);
+        sub = `${f.n} ×2 output · ${n} built`;
+        gain = `<div class="d" style="color:var(--text);margin-top:2px">${res}</div>`;
+        const notes = [showEach ? 'Each: ' + each : '', pb(u.cost, gains)].filter(Boolean);
+        if (notes.length) extra = `<div class="d">${notes.join(' · ')}</div>`;
+      } else if (u.eff) {
+        let rt2 = rt, extraSlots = 0, cdBefore = 0, cdAfter = 0;
+        try {
+          if (u.eff.dslot) extraSlots = ROCKS.filter(a => S.done[a.at]).reduce((t, a) => t - G.slots(a), 0);
+          if (u.eff.paycd) cdBefore = G.payloadCd();
+          S.up[u.id] = 1;
+          rt2 = G.rates();
+          if (u.eff.dslot) extraSlots += ROCKS.filter(a => S.done[a.at]).reduce((t, a) => t + G.slots(a), 0);
+          if (u.eff.paycd) cdAfter = G.payloadCd();
+        } finally { delete S.up[u.id]; }
+        const gains = {};
+        for (const k of KEYS) { const d = (rt2.r[k] || 0) - (rt.r[k] || 0); if (d > 1e-6) gains[k] = d; }
+        const parts = [];
+        const res = Object.entries(gains).map(([k, v]) => `<span style="color:${rCol(k)}">+${fmtD(v)} ${RES[k].s}/s</span>`).join(' · ');
+        if (res) parts.push(res);
+        if (extraSlots > 0) parts.push(`+${extraSlots} drone slot${extraSlots === 1 ? '' : 's'} now`);
+        if (u.eff.paycd && cdAfter < cdBefore - 0.05) parts.push(`payload ${Math.round(cdBefore)}s → ${Math.round(cdAfter)}s`);
+        if (u.eff.power && rt2.energy > rt.energy) parts.push(`+${fmt(rt2.energy - rt.energy)} energy`);
+        const payTxt = pb(u.cost, gains);
+        if (payTxt) parts.push(payTxt);
+        sub = `${u.cat} · ${u.d}`;
+        gain = `<div class="d" style="color:var(--ok);margin-top:2px">${fmtSkillEff(u.eff, 1)}</div>`;
+        if (parts.length) extra = `<div class="d">${parts.join(' · ')}</div>`;
+      } else {
+        const tapNow = G.tapValue(rt), base = Math.max(0, tapNow - rt.r.cr * 0.25);
+        const tapNext = base * u.mult + rt.r.cr * 0.25, tapAdd = tapNext - tapNow;
+        const secNow = G.payloadSeconds(), secNext = secNow + 10, payNow = G.payload(rt), payDiff = {};
+        for (const k of KEYS) if (rt.r[k] > 0) payDiff[k] = rt.r[k] * 10;
+        payDiff.cr = Math.max((rt.r.cr || 0) * secNext, tapNext * 10) - (payNow.cr || 0);
+        const pRes = Object.entries(payDiff).filter(([, v]) => v > 0).map(([k, v]) => `<span style="color:${rCol(k)}">+${fmtD(v)} ${RES[k].s}</span>`).join(' · ');
+        sub = `LAUNCH button · base tap ×${u.mult}`;
+        gain = `<div class="d" style="color:var(--text);margin-top:2px">Tap: <span style="color:${rCol('cr')}">+${fmtD(tapAdd)} CR</span> (${fmtD(tapNow)} → ${fmtD(tapNext)})</div>`;
+        extra = `<div class="d">Payload (${secNow}s → ${secNext}s): ${pRes}</div>`;
+      }
+      h += `<div class="card"><div class="row"><div class="grow"><div class="t">${u.n}</div><div class="d">${sub}</div>${gain}${extra}</div>${btn('up:' + u.id, G.can(u.cost), 'Buy', u.cost)}</div></div>`;
     }
     const owned = Object.keys(S.up).length;
-    h += `<div class="d" style="text-align:center">${owned} of ${FACUP.length + TAPUP.length} upgrades installed</div>`;
+    h += `<div class="d" style="text-align:center">${owned} of ${TOTAL_UPGRADES} upgrades installed</div>`;
   }
   return h;
 }
@@ -99,8 +255,8 @@ function vMap() {
       const st = G.missionState(m);
       let foot = '';
       if (st === 'flying') { const p = (now() - S.mis.start) / (S.mis.end - S.mis.start); foot = bar(p) + `<div class="d">In flight · arrives in ${fmtT((S.mis.end - now()) / 1000)}</div>`; }
-      else if (st === 'engine') foot = `<div class="reward">Reward: ${G.rewardMinutes(m)} min of production, +4% all output</div><div class="d" style="color:var(--warn);margin-top:6px">Needs engine: ${ENGINES[m.eng].n} (Ship tab)</div>`;
-      else if (st !== 'done') foot = `<div class="reward">Reward: ${G.rewardMinutes(m)} min of production, +4% all output<br>${gotHTML(G.missionReward(m))}</div>` + wide('go:' + m.id, st === 'ok', st === 'busy' ? 'Another mission in flight' : 'Launch · ' + fmtT(G.missionTime(m)), m.cost);
+      else if (st === 'engine') foot = `<div class="reward">Reward: ${+G.rewardMinutes(m).toFixed(1)} min of production, +4% all output</div><div class="d" style="color:var(--warn);margin-top:6px">Needs engine: ${ENGINES[m.eng].n} (Ship tab)</div>`;
+      else if (st !== 'done') foot = `<div class="reward">Reward: ${+G.rewardMinutes(m).toFixed(1)} min of production, +4% all output<br>${gotHTML(G.missionReward(m))}</div>` + wide('go:' + m.id, st === 'ok', st === 'busy' ? 'Another mission in flight' : 'Launch · ' + fmtT(G.missionTime(m)), m.cost);
       else foot = `<div class="fact">${m.fact}</div>`;
       h += `<div class="card ${st === 'done' ? 'done' : ''}"><div class="row"><div class="grow"><div class="t">${m.n}</div><div class="d">${m.sub} · real flight: ${m.real}</div></div>${st === 'done' ? '<span class="tag" style="color:var(--ok)">Reached</span>' : ''}</div>${foot}</div>`;
     }
@@ -140,12 +296,12 @@ function vShip() {
   let h = subs('ship', [['ship','Flagship', G.engineNext() && S.tech[G.engineNext().tech] && G.can(G.engineNext().cost)], ['ark','Interstellar']]);
   if (s === 'ship') {
     const e = G.engineNext();
-    h += `<div class="card"><div class="t">Engine: ${ENGINES[S.ship.engine].n}</div><div class="d">${ENGINES[S.ship.engine].d}</div>${segBar(S.ship.engine + 1, ENGINES.length)}`;
-    if (e) h += `<div class="fact">Next: <b>${e.n}</b>. ${e.d}</div>` + (S.tech[e.tech] ? wide('eng', G.can(e.cost), 'Fit new engine', e.cost) : `<div class="d" style="color:var(--warn);margin-top:6px">Research “${TECH[e.tech].n}” in the Lab first.</div>`);
+    h += `<div class="card ${!e ? 'done' : ''}"><div class="row"><div class="grow"><div class="t">Engine: ${ENGINES[S.ship.engine].n}</div><div class="d">${ENGINES[S.ship.engine].d}</div></div><span class="tag"${!e ? ' style="color:var(--ok)"' : ''}>${S.ship.engine + 1} / ${ENGINES.length}</span></div>${segBar(S.ship.engine + 1, ENGINES.length)}`;
+    if (e) h += `<div class="fact">Next: <b>${e.n}</b>. ${e.d}</div>` + (S.tech[e.tech] ? wide('eng', G.can(e.cost), 'Fit new engine', e.cost) : `<div class="d" style="color:var(--warn);margin-top:6px">Research “${TECH[e.tech].n}” in the Lab${G.techReqMet(TECH[e.tech]) ? '' : ` (${G.techReqText(TECH[e.tech]).toLowerCase()} first)`}.</div>`);
     h += '</div><h2>Systems</h2>';
     for (const m of MODULES) {
-      const q = G.modQuote(m.id);
-      h += `<div class="card"><div class="row"><div class="n">${S.ship[m.id] || 0}</div><div class="grow"><div class="t">${m.n}</div><div class="d">${m.d}</div></div>${q.max ? '<span class="tag">Max</span>' : btn('mod:' + m.id, q.ok, 'Upgrade', q.cost)}</div></div>`;
+      const q = G.modQuote(m.id), lv = S.ship[m.id] || 0;
+      h += `<div class="card ${q.max ? 'done' : ''}"><div class="row"><div class="n">${lv}<div class="d">/${m.max || '∞'}</div></div><div class="grow"><div class="t">${m.n}</div><div class="d">${m.d}${m.max ? '' : ' · no cap'}</div></div>${q.max ? '<span class="tag" style="color:var(--ok)">Max</span>' : btn('mod:' + m.id, q.ok, 'Upgrade', q.cost)}</div>${m.max ? bar(lv / m.max) : ''}</div>`;
     }
   } else {
     h += '<div class="card"><div class="t">The Ark</div><div class="d">A generation ship to carry people to other suns. Construction opens once you reach the heliopause.</div>' + bar(S.ark / ARK.length) + '</div>';
@@ -159,50 +315,374 @@ function vShip() {
 }
 
 /* ---------- LAB ---------- */
-function vLab() {
-  let h = '<div class="sub">' + BRANCHES.map(b => `<button class="${ui.branch === b.id ? 'on' : ''}" data-a="br:${b.id}">${({c:'Compute',x:'Explore'})[b.id] || b.n.split(' ')[0]}${[1,2,3,4,5,6].some(i => G.techState(b.id + i) === 'ok') ? '<em class="dot"></em>' : ''}</button>`).join('') + '</div>';
+const SK_EFF = {all:'all output', cr:'credits', metal:'metals', ice:'water ice', sci:'science', he3:'helium-3', am:'antimatter', mine:'mining', speed:'mission speed', power:'grid energy', voyage:'voyage speed', off:'offline output', colx:'colony bonus', crewx:'crew bonus', skillspd:'training speed', lpx:'Legacy earned', rew:'mission rewards', sig:'signal bonus', rare:'rare crew odds', stx:'base bonuses'};
+const fmtSkillEff = (eff, m = 1) => Object.entries(eff).map(([k, v]) => {
+  const x = v * m;
+  if (k === 'recg') return `−${x.toFixed(2)} crew cost growth`;
+  if (k === 'trainc') return `−${Math.round(x * 100)}% crew train cost`;
+  if (k === 'cheap') return `−${Math.round(x * 100)}% build cost`;
+  if (k === 'modc') return `−${Math.round(x * 100)}% ship & base cost`;
+  if (k === 'paycd') return `−${Math.round(x * 100)}% payload cooldown`;
+  if (k === 'autox') return `+${x} auto-launch${x > 1 ? 'es' : ''}/s`;
+  if (k === 'slots') return `+${x} crew berth${x > 1 ? 's' : ''}`;
+  if (k === 'dslot') return `+${Math.round(x * 100)}% asteroid drone slots`;
+  if (k === 'cap') return `+${x}h offline cap`;
+  if (k === 'tap') return `+${x} tap, +${10 * x}s payload`;
+  return `+${Math.round(x * 100)}% ${SK_EFF[k] || k}`;
+}).join(', ');
+const skillPips = (lv, max, active, part = false) => '<div class="sk-pips">' + Array.from({length: max}, (_, i) =>
+  `<i class="${i < lv ? 'on' : active && i === lv ? 'cur' : part && i === lv ? 'part' : ''}"></i>`).join('') + '</div>';
+
+function skillTile(s, selId, docId) {
+  const lv = G.skillLv(s.id), st = G.skillState(s.id);
+  const part = st !== 'active' && !!((S.skillP && S.skillP[s.id]) > 0.005);
+  const isDocOn = !!(s.doc && docId === s.id);
+  const isDocOff = !!(s.doc && lv > 0 && docId !== s.id);
+  const cls = ['sk-tile', st, isDocOn && 'doc-on', isDocOff && 'doc-off', s.id === selId && 'sel'].filter(Boolean).join(' ');
+  const left = s.doc ? (isDocOn ? '<b style="color:var(--ok)">★ ON</b>' : isDocOff ? 'OFF' : '◆ DOC') : 'T' + s.tier;
+  const right = st === 'done' ? '<b style="color:var(--ok)">MAX</b>'
+    : st === 'active' ? `<b style="color:var(--acc)">${lv}/${s.max}</b>`
+    : st === 'lp' ? `<b style="color:var(--gold)">${s.lp} LP</b>`
+    : st === 'locked' && s.lp ? `${s.lp} LP`
+    : `${lv}/${s.max}`;
+  return `<button class="${cls}" data-a="sksel:${s.id}"><div class="sk-top"><span>${left}</span><span>${right}</span></div><div class="sk-name">${s.n}</div>${skillPips(lv, s.max, st === 'active', part)}</button>`;
+}
+function skillInspector(s, b, md, docId) {
+  const lv = G.skillLv(s.id), st = G.skillState(s.id), t = now();
+  const dur = lv < s.max ? G.skillTime(s.id, lv) : 0;
+  const frac = st === 'active' ? Math.max(0, Math.min(1, (t - S.training.start) / Math.max(1, S.training.end - S.training.start)))
+    : Math.max(0, Math.min(0.9999, (S.skillP && S.skillP[s.id]) || 0));
+  const rem = st === 'active' ? Math.max(0, (S.training.end - t) / 1000) : dur * (1 - frac);
+  const isDocOn = !!(s.doc && docId === s.id);
+  const isDocOff = !!(s.doc && lv > 0 && docId !== s.id);
+  const sub = s.doc ? `<span style="color:var(--gold)">${s.lane} · Tier 4 Doctrine</span>` : `${s.lane} · Tier ${s.tier}`;
+  const tag = isDocOn ? `<span class="tag" style="color:var(--ok)">Active · ${lv}/${s.max}</span>`
+    : isDocOff ? `<span class="tag">Inactive · ${lv}/${s.max}</span>`
+    : st === 'done' ? '<span class="tag" style="color:var(--ok)">Max</span>'
+    : st === 'active' ? `<span class="tag" style="color:var(--acc)">Training · ${lv}/${s.max}</span>`
+    : s.lp && !G.skillUnlocked(s) ? `<span class="tag" style="color:var(--gold)">${s.lp} LP unlock</span>`
+    : `<span class="tag">${lv} / ${s.max}</span>`;
+  let eff = '';
+  if (s.eff.recg) {
+    const curG = md.recg.toFixed(2), nxtG = Math.max(1.25, md.recg - s.eff.recg).toFixed(2);
+    eff = `<div class="d" style="color:var(--ok)">${lv > 0 ? 'Now: ' + fmtSkillEff(s.eff, lv) : 'Per rank: ' + fmtSkillEff(s.eff, 1)}</div>` +
+      (lv < s.max ? `<div class="d">Next (+1): crew growth ×${curG} → ×${nxtG}/hire · Max: ${fmtSkillEff(s.eff, s.max)}</div>` : `<div class="d">Current crew cost growth: ×${curG}/hire</div>`);
+  } else if (lv === 0) {
+    eff = `<div class="d" style="color:var(--ok)">Per rank: ${fmtSkillEff(s.eff, 1)}</div><div class="d">At max (${s.max}): ${fmtSkillEff(s.eff, s.max)}</div>`;
+  } else if (st === 'done') {
+    eff = `<div class="d" style="color:var(--ok)">${isDocOff ? 'Trained (inactive): ' : 'Active bonus: '}${fmtSkillEff(s.eff, lv)}</div>`;
+  } else {
+    eff = `<div class="d" style="color:var(--ok)">${isDocOff ? 'Trained: ' : 'Now: '}${fmtSkillEff(s.eff, lv)}</div><div class="d">Next (+1): ${fmtSkillEff(s.eff, 1)} · Max: ${fmtSkillEff(s.eff, s.max)}</div>`;
+  }
+  let docBox = '';
+  if (s.doc) {
+    const status = isDocOn ? `Currently active in ${b.n}.`
+      : docId ? `Inactive while <b>${SKILL[docId].n}</b> is active.`
+      : isDocOff ? 'Trained and ready to activate.'
+      : 'Activates automatically when rank 1 finishes.';
+    docBox = `<div class="sk-note">${status} Only 1 Doctrine per discipline is active at a time — ranks stay forever; switch free once per era (then ${DOC_SWAP_LP} LP).</div>`;
+  }
+  let act = '';
+  if (isDocOff) {
+    const sc = G.doctrineSwapCost(b.id);
+    const label = !docId ? 'Activate doctrine' : sc === 0 ? (G.free ? 'Activate doctrine · Free' : 'Activate doctrine · Free swap') : `Activate doctrine · ${sc} LP`;
+    act += wide('skdoc:' + s.id, sc === 0 || S.lpFree >= sc, label);
+  }
+  if (st === 'active') {
+    act += bar(frac) + `<div class="sk-meta"><span>${Math.floor(frac * 100)}% complete</span><span style="color:var(--text)">${fmtT(rem)} left</span></div>` + wide('skstop', false, 'Pause training');
+  } else if (st === 'ok') {
+    const verb = S.training ? 'Switch to this' : frac > 0.005 ? 'Resume' : 'Train rank ' + (lv + 1);
+    act += (frac > 0.005 ? bar(frac) + `<div class="sk-meta"><span>${Math.floor(frac * 100)}% saved</span><span>${fmtT(rem)} left</span></div>` : '')
+      + wide('sktrain:' + s.id, true, `${verb} · ${fmtT(rem)}`);
+  } else if (st === 'lp') {
+    const ok = G.free || S.lpFree >= s.lp;
+    act += `<div class="sk-meta"><span>One-time Legacy unlock</span><span>Then ${fmtT(dur)} to train</span></div>`
+      + wide('skbuy:' + s.id, ok, G.free ? 'Unlock · Free' : `Unlock · ${s.lp} LP`);
+  } else if (st === 'done') {
+    act += `<div class="sk-meta"><span style="color:var(--ok)">Mastered</span><span>Permanent across Legacy</span></div>`;
+  } else {
+    const reqs = s.req.filter(([id, r]) => G.skillLv(id) < r).map(([id, r]) =>
+      `<button class="link-btn" data-a="sksel:${id}">${SKILL[id].n}</button> rank ${r} (${G.skillLv(id)}/${r})`).join(' &amp; ');
+    act += `<div class="d" style="color:var(--warn);margin-top:6px">Needs ${reqs}</div><div class="sk-meta"><span>${s.lp ? s.lp + ' LP unlock + real time' : 'Real time only'}</span><span>Rank 1: ${fmtT(dur)}</span></div>`;
+  }
+  return `<div class="sk-insp ${st}"><div class="row"><div class="grow"><div class="d">${sub}</div><div class="t">${s.n}</div></div>${tag}</div><div class="d">${s.d}</div>${skillPips(lv, s.max, st === 'active', frac > 0.005 && st !== 'active')}${eff}${docBox}${act}</div>`;
+}
+function vSkills(rt) {
+  const md = rt.md, t = now();
+  let h = '';
+  if (S.training && SKILL[S.training.id]) {
+    const tr = S.training, s = SKILL[tr.id], br = SKILL_BRANCHES.find(b => b.id === s.b), lv = G.skillLv(s.id);
+    const p = Math.max(0, Math.min(1, (t - tr.start) / Math.max(1, tr.end - tr.start)));
+    const rem = Math.max(0, (tr.end - t) / 1000);
+    const curSel = ui.skSel[s.b] && SKILL[ui.skSel[s.b]] && SKILL[ui.skSel[s.b]].b === s.b ? ui.skSel[s.b] : s.id;
+    const jump = ui.skBranch !== s.b || curSel !== s.id ? ` · <button class="link-btn" data-a="skjump:${s.id}">View</button>` : '';
+    h += `<div class="card sk-head"><div class="row"><div class="grow"><div class="d" style="color:var(--acc)">Training · ${br.n}${jump}</div><div class="t">${s.n} <span style="color:var(--mute);font-weight:400">${lv} → ${lv + 1} / ${s.max}</span></div></div>${btn('skstop', false, 'Pause')}</div>${bar(p)}<div class="sk-meta"><span>${Math.floor(p * 100)}%</span><span style="color:var(--text)">${fmtT(rem)} remaining</span></div></div>`;
+  } else {
+    h += `<div class="card"><div class="row"><div class="grow"><div class="t">Training slot idle</div><div class="d">Tap any node to inspect and train in real time (persists after Legacy).</div></div><span class="tag"${md.skillspd > 1 ? ' style="color:var(--ok)"' : ''}>${md.skillspd > 1 ? '×' + fmtMul(md.skillspd) + ' spd' : 'Idle'}</span></div></div>`;
+  }
+  h += '<div class="sub sub-br">' + SKILL_BRANCHES.map(b => {
+    const act = S.training && SKILL[S.training.id] && SKILL[S.training.id].b === b.id;
+    return `<button class="${ui.skBranch === b.id ? 'on' : ''}" data-a="skbr:${b.id}">${b.n}${act ? '<em class="dot"></em>' : ''}</button>`;
+  }).join('') + '</div>';
+  const b = SKILL_BRANCHES.find(x => x.id === ui.skBranch) || SKILL_BRANCHES[0];
+  const docId = G.doctrineActive(b.id);
+  const trInB = S.training && SKILL[S.training.id] && SKILL[S.training.id].b === b.id ? S.training.id : null;
+  let selId = ui.skSel[b.id];
+  if (!selId || !SKILL[selId] || SKILL[selId].b !== b.id) selId = trInB || b.nodes[0].id;
+  const total = Object.entries(S.skills).reduce((a, [id, lv]) => a + (SKILL[id] ? lv : 0), 0);
+  const bRanks = b.nodes.reduce((a, s) => a + G.skillLv(s.id), 0), bMax = b.nodes.reduce((a, s) => a + s.max, 0);
+  const lpTxt = S.lp > 0 || S.done.jupiter ? ` · <b style="color:var(--gold)">${S.lpFree} LP</b>` : '';
+  const spdTxt = md.skillspd > 1 && S.training ? ` · ×${fmtMul(md.skillspd)} spd` : '';
+  h += `<h2>${b.n}<span>${bRanks}/${bMax} · ${total}/${SKILL_MAX_RANKS} total${spdTxt}${lpTxt}</span></h2>`;
+  const [n0, n1, n2, n3, n4, n5, n6, n7, n8, n9] = b.nodes;
+  const m1 = G.skillReqMet(n1), m2 = G.skillReqMet(n2), m3 = G.skillReqMet(n3);
+  const m4 = G.skillReqMet(n4), m5 = G.skillReqMet(n5), m6 = G.skillReqMet(n6);
+  const m7 = G.skillReqMet(n7), m8 = G.skillReqMet(n8), m9 = G.skillReqMet(n9);
+  const v3 = (a, c, d, ht) => `<div class="sk-v3"${ht ? ` style="height:${ht}px"` : ''}><i class="${a ? 'on' : ''}"></i><i class="${c ? 'on' : ''}"></i><i class="${d ? 'on' : ''}"></i></div>`;
+  const docLabel = docId ? `Active doctrine: ${SKILL[docId].n}` : 'Choose 1 active doctrine';
+  h += `<div class="sk-map">` +
+    `<div class="sk-r1">${skillTile(n0, selId, docId)}</div>` +
+    `<div class="sk-fork3${m1 || m2 || m3 ? ' t' : ''}"><span class="arm l${m1 ? ' on' : ''}"></span><span class="arm r${m3 ? ' on' : ''}"></span>${v3(m1, m2, m3)}</div>` +
+    `<div class="sk-lanes">${b.lanes.map(l => `<span>${l}</span>`).join('')}</div>` +
+    `<div class="sk-r3">${skillTile(n1, selId, docId)}${skillTile(n2, selId, docId)}${skillTile(n3, selId, docId)}</div>` +
+    v3(m4, m5, m6) +
+    `<div class="sk-r3">${skillTile(n4, selId, docId)}${skillTile(n5, selId, docId)}${skillTile(n6, selId, docId)}</div>` +
+    v3(m7, m8, m9, 6) +
+    `<div class="sk-doc-sep">${docLabel}</div>` +
+    v3(m7, m8, m9, 6) +
+    `<div class="sk-r3">${skillTile(n7, selId, docId)}${skillTile(n8, selId, docId)}${skillTile(n9, selId, docId)}</div>` +
+    `</div>`;
+  h += skillInspector(SKILL[selId], b, md, docId);
+  return h;
+}
+function vLab(rt) {
+  const techDot = Object.keys(TECH).some(id => G.techState(id) === 'ok');
+  const skillDot = !S.training && G.skillAnyReady();
+  let h = subs('lab', [['tech','Technology', techDot], ['skill','Skills', skillDot]]);
+  if (ui.sub.lab === 'skill') return h + vSkills(rt);
+  h += '<div class="sub sub-br">' + BRANCHES.map(b => `<button class="${ui.branch === b.id ? 'on' : ''}" data-a="br:${b.id}">${({c:'Compute',x:'Explore'})[b.id] || b.n.split(' ')[0]}${[1,2,3,4,5,6].some(i => G.techState(b.id + i) === 'ok') ? '<em class="dot"></em>' : ''}</button>`).join('') + '</div>';
   const b = BRANCHES.find(b => b.id === ui.branch);
-  h += `<h2>${b.n}<span>${Object.keys(S.tech).length} / 36 researched</span></h2>`;
+  const owned = Object.keys(S.tech).length, avail = Object.values(TECH).filter(t => S.tech[t.id] || G.techReqMet(t)).length;
+  h += `<h2>${b.n}<span>${owned} / ${avail}${avail < 36 ? ' available (36 total)' : ' researched'}</span></h2>`;
   for (let i = 1; i <= 6; i++) {
     const t = TECH[b.id + i], st = G.techState(t.id);
-    const eff = Object.entries(t.eff).map(([k, v]) => k === 'slots' ? `+${v} crew berth` : k === 'tap' ? `+${v} tap power, payload +10 s` : `+${Math.round(v * 100)}% ${({all:'all production', cr:'credits', metal:'metals', ice:'water ice', sci:'science', he3:'helium-3', am:'antimatter', mine:'mining', speed:'mission speed', power:'grid energy', voyage:'voyage speed', cheap:'discount', off:'offline output', colx:'colony bonus', crewx:'crew bonus'})[k] || k}`).join(', ');
-    h += `<div class="card ${st === 'done' ? 'done' : st === 'locked' ? 'locked' : ''}"><div class="row"><div class="grow"><div class="t">${t.n}</div><div class="d">${t.d}</div>${eff && eff !== t.d ? `<div class="d" style="color:var(--ok)">${eff}</div>` : ''}</div>${st === 'done' ? '<span class="tag" style="color:var(--ok)">Done</span>' : btn('res:' + t.id, st === 'ok', st === 'locked' ? 'Locked' : 'Research', {sci:t.cost})}</div></div>`;
+    if (st === 'gated') {
+      const rem = 7 - i;
+      h += `<div class="card locked"><div class="row"><div class="grow"><div class="t">Tier ${i} — locked</div><div class="d">${G.techReqText(t)} to unlock${rem > 1 ? ` (${rem} remaining in this branch)` : ''}.</div></div><span class="tag">${i} / 6</span></div></div>`;
+      break;
+    }
+    const eff = Object.entries(t.eff).map(([k, v]) => k === 'slots' ? `+${v} crew berth${v > 1 ? 's' : ''}` : k === 'tap' ? `+${v} base tap, payload +10 s` : `+${Math.round(v * 100)}% ${({all:'all production', cr:'credits', metal:'metals', ice:'water ice', sci:'science', he3:'helium-3', am:'antimatter', mine:'mining', speed:'mission speed', power:'grid energy', voyage:'voyage speed', cheap:'discount', off:'offline output', colx:'colony bonus', crewx:'crew bonus'})[k] || k}`).join(', ');
+    const prev = st === 'locked' ? `<div class="d" style="color:var(--warn)">Research “${TECH[b.id + t.tier].n}” first.</div>` : '';
+    h += `<div class="card ${st === 'done' ? 'done' : st === 'locked' ? 'locked' : ''}"><div class="row"><div class="grow"><div class="t">${t.n}</div><div class="d">${t.d}</div>${eff ? `<div class="d" style="color:var(--ok)">${eff}</div>` : ''}${prev}</div>${st === 'done' ? '<span class="tag" style="color:var(--ok)">Done</span>' : btn('res:' + t.id, st === 'ok', st === 'locked' ? 'Locked' : 'Research', {sci:t.cost})}</div></div>`;
   }
   if (S.tech.x6 || S.tech[b.id + 6]) h += `<h2>Fundamental physics</h2><div class="card"><div class="row"><div class="n">${S.repeat}</div><div class="grow"><div class="t">Deeper theory</div><div class="d">+15% all production, forever repeatable</div></div>${btn('rep', G.can(G.repeatCost()), 'Research', G.repeatCost())}</div></div>`;
   return h;
 }
 
 /* ---------- HQ ---------- */
-function vHQ() {
-  const s = ui.sub.hq, md = G.mods();
-  let h = subs('hq', [['crew','Crew'], ['era','Legacy'], ['ach','Awards'], ['set','Settings']]);
+function vHQ(rt) {
+  const s = ui.sub.hq, md = rt.md;
+  let h = subs('hq', [['crew','Crew'], ['era','Legacy'], ['ach','Awards'], ['stat','Stats'], ['set','Settings']]);
   if (s === 'crew') {
     if (!S.done.leo) return h + '<div class="card"><div class="d">Reach Low Earth Orbit to start recruiting astronauts.</div></div>';
-    h += `<div class="card"><div class="row"><div class="grow"><div class="t">Astronaut corps</div><div class="d">${S.crew.length} / ${md.slots} berths · Specialist 60%, Veteran 28%, Elite 10%, Legend 2%</div></div>${S.crew.length < md.slots ? btn('rec', G.can(G.recruitCost()), 'Recruit', G.recruitCost()) : '<span class="tag">Full</span>'}</div></div>`;
+    const ws = G.rarityWeights(md), wtot = ws.reduce((a, b) => a + b, 0);
+    const odds = RARITY.map((r, i) => `${r.n} ${Math.round(ws[i] / wtot * 100)}%`).join(', ');
+    const targetSk = G.skillLv('k1') < SKILL.k1.max ? 'k1' : G.skillLv('k7') < SKILL.k7.max ? 'k7' : null;
+    const lower = targetSk ? ` · <button class="link-btn" data-a="goskill:${targetSk}">Lower in Skills</button>` : '';
+    h += `<div class="card"><div class="row"><div class="grow"><div class="t">Astronaut corps</div><div class="d">${S.crew.length} / ${md.slots} berths · ${odds}</div><div class="d">Cost ×${md.recg.toFixed(2)}/hire (${S.recruits} hired)${lower}</div></div>${S.crew.length < md.slots ? btn('rec', G.can(G.recruitCost()), 'Recruit', G.recruitCost()) : '<span class="tag">Full</span>'}</div></div>`;
     for (const c of S.crew) {
       const r = ROLES.find(r => r.id === c.role), rr = RARITY[c.r];
-      const bonus = rr.p * r.m * (1 + 0.25 * (c.lv - 1));
-      h += `<div class="card" style="border-left:3px solid ${rr.c}"><div class="row"><div class="grow"><div class="t">${c.name}</div><div class="d"><span style="color:${rr.c}">${rr.n}</span> ${r.n} · level ${c.lv}</div><div class="d" style="color:var(--ok)">+${Math.round(bonus * 100)}% ${r.t}</div></div>${c.lv < 10 ? btn('train:' + c.id, G.can(G.trainCost(c)), 'Train', G.trainCost(c)) : '<span class="tag">Max</span>'}<button class="icon-btn" aria-label="Dismiss" data-a="bye:${c.id}">${ui.confirm === c.id ? '?' : '×'}</button></div></div>`;
+      const bonus = rr.p * r.m * (1 + 0.25 * (c.lv - 1)) * md.crewx;
+      const rc = rarCol(c.r);
+      h += `<div class="card" style="border-left:3px solid ${rc}"><div class="row"><div class="grow"><div class="t">${c.name}</div><div class="d"><span style="color:${rc}">${rr.n}</span> ${r.n} · level ${c.lv}</div><div class="d" style="color:var(--ok)">+${pct(bonus)} ${r.t}</div></div>${c.lv < 10 ? btn('train:' + c.id, G.can(G.trainCost(c)), 'Train', G.trainCost(c)) : '<span class="tag">Max</span>'}<button class="icon-btn" aria-label="Dismiss" data-a="bye:${c.id}">${ui.confirm === c.id ? '?' : '×'}</button></div></div>`;
     }
   } else if (s === 'era') {
     const g = G.lpGain();
-    h += `<div class="card"><div class="t">Start a new space age</div><div class="d">Return to Earth and rebuild, much faster. You keep star colonies, awards and Legacy. Each Legacy point earned gives +4% to all production, forever.</div><p style="margin-top:8px">Legacy: <b>${S.lp}</b> (+${S.lp * 4}%) · to spend: <b>${S.lpFree}</b></p><div class="d">A new era now would add <b style="color:var(--gold)">${g}</b>. ${S.done.jupiter ? '' : 'Unlocks after reaching Jupiter.'}</div>${wide('era', G.canEra(), ui.confirm === 'era' ? 'Tap again to confirm reset' : 'Begin new era (+' + g + ')')}</div><h2>Legacy perks</h2>`;
+    h += `<div class="card"><div class="t">Start a new space age</div><div class="d">Return to Earth and rebuild, much faster. You keep star colonies, skills, awards and Legacy. Each Legacy point earned gives +4% to all production, forever.</div><p style="margin-top:8px">Legacy: <b>${S.lp}</b> (+${S.lp * 4}%) · to spend: <b>${S.lpFree}</b></p><div class="d">A new era now would add <b style="color:var(--gold)">${g}</b>${md.lpx > 1 ? ` (×${fmtMul(md.lpx)} from skills)` : ''}. ${S.done.jupiter ? '' : 'Unlocks after reaching Jupiter.'}</div>${wide('era', G.canEra(), ui.confirm === 'era' ? 'Tap again to confirm reset' : 'Begin new era (+' + g + ')')}</div><h2>Legacy perks<span>also unlocks <button class="link-btn" data-a="goskill:ops">Skills</button></span></h2>`;
     for (const p of PERKS) {
       const lv = S.perks[p.id] || 0;
-      h += `<div class="card"><div class="row"><div class="n">${lv}</div><div class="grow"><div class="t">${p.n}</div><div class="d">${p.d}</div></div>${lv >= p.max ? '<span class="tag">Max</span>' : btn('perk:' + p.id, S.lpFree >= G.perkCost(p), G.perkCost(p) + ' Legacy')}</div></div>`;
+      h += `<div class="card"><div class="row"><div class="n">${lv}</div><div class="grow"><div class="t">${p.n}</div><div class="d">${p.d}</div></div>${lv >= p.max ? '<span class="tag">Max</span>' : btn('perk:' + p.id, G.free || S.lpFree >= G.perkCost(p), G.free ? 'Free' : G.perkCost(p) + ' Legacy')}</div></div>`;
     }
   } else if (s === 'ach') {
     const n = Object.keys(S.ach).length;
     h += `<h2>Awards<span>${n} / ${ACH.length} · +${n}% production</span></h2>${ACH.map(a => `<div class="card ach ${S.ach[a.id] ? 'done' : ''}"><div class="row"><div class="grow"><div class="t">${a.n}</div><div class="d">${a.d}</div></div>${S.ach[a.id] ? '<span class="tag" style="color:var(--ok)">Earned</span>' : ''}</div></div>`).join('')}`;
+  } else if (s === 'stat') {
+    h += vStats(rt);
   } else {
-    h += cloudCard();
+    h += themeCard() + notifCard() + (BETA_ON ? betaCard() : '') + cloudCard();
     h += `<div class="card"><div class="t">Auto-save ${saveFailed ? '⚠' : '✓'}</div><div class="d">${saveFailed ? 'This device is blocking storage, so progress is not being kept.' : 'Saved on this device every 5 seconds and when you leave the app. Last save ' + (savedAt ? fmtT((now() - savedAt) / 1000) + ' ago.' : 'not yet.')}</div></div>`;
     h += '<h2>Panel guide</h2>' + Object.values(GUIDE).map(g => `<div class="card"><div class="row"><div class="grow t">${g.n}</div><span class="tag imp${g.imp}">${IMP[g.imp]}</span></div><div class="d">${g.what}</div></div>`).join('');
-    h += `<div class="card"><div class="t">Records</div><div class="d">Era ${S.eras + 1} · ${fmt(S.taps)} launches tapped · ${S.signals} signals caught · playing for ${fmtT((now() - S.start) / 1000)}<br>Offline: ${Math.round(md.offline * 100)}% output for up to ${md.capH} h</div></div>`;
+    h += `<div class="card"><div class="row"><div class="grow"><div class="t">Statistics</div><div class="d">Era ${S.eras + 1} · ${S.taps.toLocaleString()} taps · Offline ${Math.round(md.offline * 100)}% up to ${md.capH}h</div></div>${btn('sub:stat', true, 'Open')}</div></div>`;
+    h += `<div class="card"><div class="row"><div class="grow"><div class="t">Version ${esc(APP_VERSION)}</div><div class="d">${esc(CHANGELOG[0].title)}</div></div>${btn('changelog', true, 'What’s new')}</div></div>`;
     h += `<div class="card"><div class="t">Back up your save</div><div class="d">Copy this code somewhere safe. To restore, paste a code and tap Load.</div><textarea id="io" spellcheck="false" placeholder="Save code"></textarea>${wide('export', true, 'Show my save code')}${wide('import', true, 'Load pasted code')}</div>`;
     h += `<div class="card">${wide('wipe', false, ui.confirm === 'wipe' ? 'Tap again to erase everything' : 'Erase save and restart')}</div>`;
     h += '<div class="card"><div class="t">Data sources</div><div class="d">Stars: HYG Database v4.1 (CC BY-SA 4.0). Exoplanets: Open Exoplanet Catalogue (MIT); Barnard’s Star planets from Basant et al. 2025. Flight times, costs and crew are simplified for play. Independent fan project, not affiliated with or endorsed by NASA.</div></div>';
   }
+  return h;
+}
+function vStats(rt) {
+  const t = now(), md = rt.md, gr = md.groups || {};
+  const kv = (k, v) => `<div class="kv"><span>${k}</span><b>${v}</b></div>`;
+  const played = Math.max(0, (t - S.start) / 1000);
+  const eraSec = Math.max(0, (t - (S.eraStart || S.start)) / 1000);
+  const flare = S.boost > S.last ? 2 : 1;
+  const tapNow = G.tapValue(rt), tapBase = Math.max(0, tapNow - rt.r.cr * 0.25);
+  let tapUpM = 1; for (const u of TAPUP) if (S.up[u.id]) tapUpM *= u.mult;
+  const autoLv = (S.perks.auto || 0) + md.autox, autoCr = autoLv * tapNow;
+  const paySec = G.payloadSeconds(), payCd = Math.round(G.payloadCd());
+
+  // Offline limits & max haul (excluding temporary solar flare, which G.offline clears)
+  const baseCapH = 8, cargoCap = S.ship.cargo || 0, nightCap = 4 * (S.perks.night || 0);
+  const skillCap = (gr.skill && gr.skill.cap) || 0, upCap = (gr.up && gr.up.cap) || 0;
+  const maxCargo = (MODULES.find(m => m.id === 'cargo') || {max:16}).max;
+  const maxNight = 4 * (PERKS.find(p => p.id === 'night') || {max:4}).max;
+  const maxUpCap = BASEUP.reduce((a, u) => a + (u.eff.cap || 0), 0);
+  const maxSkillCap = SKILL_BRANCHES.reduce((tot, b) =>
+    tot + b.nodes.filter(s => !s.doc).reduce((a, s) => a + (s.eff.cap || 0) * s.max, 0)
+        + Math.max(0, ...b.nodes.filter(s => s.doc).map(s => (s.eff.cap || 0) * s.max)), 0);
+  const maxCapH = baseCapH + maxCargo + maxNight + maxSkillCap + maxUpCap;
+  const baseOff = 0.5, upOff = (gr.up && gr.up.off) || 0, techOff = (gr.tech && gr.tech.off) || 0, skillOff = (gr.skill && gr.skill.off) || 0;
+  const effH = md.capH * md.offline;
+  const haul = KEYS.map(k => {
+    const rate = rt.r[k] / flare + (k === 'cr' ? autoLv * ((tapBase / flare) + (rt.r.cr / flare) * 0.25) : 0);
+    const val = rate * effH * 3600;
+    return val > 0 ? `<span style="color:${rCol(k)}">+${fmtD(val)} ${RES[k].s}</span>` : '';
+  }).filter(Boolean).join(' · ');
+
+  // Legacy & prestige
+  const lpPend = G.lpGain(), lpSpent = S.lp - S.lpFree;
+  const prevCr = lpPend > 0 ? Math.pow(lpPend / md.lpx, 1 / 0.3) * 1e10 : 0;
+  const nextCr = Math.pow((lpPend + 1) / md.lpx, 1 / 0.3) * 1e10;
+  const lpProg = Math.max(0, Math.min(1, (S.run.cr - prevCr) / Math.max(1, nextCr - prevCr)));
+  const perksOwned = PERKS.reduce((a, p) => a + (S.perks[p.id] || 0), 0);
+  const perksMax = PERKS.reduce((a, p) => a + p.max, 0);
+  const skillRanks = Object.entries(S.skills).reduce((a, [id, lv]) => a + (SKILL[id] ? lv : 0), 0);
+  const docCount = SKILL_BRANCHES.filter(b => G.doctrineActive(b.id)).length;
+  const actSkill = S.training && SKILL[S.training.id] ? `${SKILL[S.training.id].n} <small>${fmtT((S.training.end - t) / 1000)}</small>` : 'None';
+
+  // Infrastructure & exploration counts
+  const zonesOpen = ZONES.filter(z => G.zoneOpen(z.id)).length;
+  const facTotal = Object.values(S.fac).reduce((a, b) => a + b, 0);
+  const facTypes = FAC.filter(f => (S.fac[f.id] || 0) > 0).length;
+  const droneSlots = ROCKS.filter(a => S.done[a.at]).reduce((a, r) => a + G.slots(r), 0);
+  const stBuilt = STATIONS.reduce((a, x) => a + (S.st[x.id] || 0), 0);
+  const stMax = STATIONS.reduce((a, x) => a + x.mods.length, 0);
+  const stFull = STATIONS.filter(x => (S.st[x.id] || 0) >= x.mods.length).length;
+  const modLevels = MODULES.reduce((a, m) => a + (S.ship[m.id] || 0), 0);
+  const colLevels = Object.values(S.col).reduce((a, b) => a + b, 0);
+  const avgCrew = S.crew.length ? (S.crew.reduce((a, c) => a + c.lv, 0) / S.crew.length).toFixed(1) : '—';
+  const flight = S.mis ? `${MISSIONS.find(m => m.id === S.mis.id).n} <small>${fmtT((S.mis.end - t) / 1000)}</small>`
+    : S.voy ? `Ark → ${SYSTEMS.find(x => x.id === S.voy.id).name} <small>${fmtT((S.voy.end - t) / 1000)}</small>` : 'None';
+
+  let h = `<div class="kpis">
+    <div class="kpi"><small>Time played</small><b>${fmtT(played)}</b><span>Era ${S.eras + 1} · ${fmtT(eraSec)} this era</span></div>
+    <div class="kpi"><small>Launches tapped</small><b>${S.taps.toLocaleString()}</b><span>${(S.payloads || 0).toLocaleString()} heavy payloads</span></div>
+    <div class="kpi"><small>Legacy earned</small><b style="color:var(--gold)">${S.lp.toLocaleString()}</b><span>${S.lpFree.toLocaleString()} free · +${lpPend} pending</span></div>
+    <div class="kpi"><small>Global multiplier</small><b style="color:var(--ok)">×${fmtMul(md.all * rt.grid)}</b><span>Grid ×${fmtMul(rt.grid)} · mods ×${fmtMul(md.all)}</span></div>
+  </div>`;
+
+  // Offline progress
+  h += `<h2>Offline progress<span>${Math.round(md.offline * 100)}% · ${md.capH}h cap</span></h2><div class="card">` +
+    kv('Base offline cap', `${baseCapH}h`) +
+    kv('Current offline cap', `${md.capH}h <small>/ ${maxCapH}h max</small>`) +
+    bar(md.capH / maxCapH) +
+    kv('Cap bonuses', `Cargo +${cargoCap}h · Night shift +${nightCap}h · Skills +${skillCap}h · Upgrades +${upCap}h`) +
+    kv('Base offline rate', `${Math.round(baseOff * 100)}%`) +
+    kv('Current offline rate', `${Math.round(md.offline * 100)}% <small>/ 100% max</small>`) +
+    bar(md.offline) +
+    kv('Rate bonuses', `Upgrades +${Math.round(upOff * 100)}% · Tech +${Math.round(techOff * 100)}% · Skills +${Math.round(skillOff * 100)}%`) +
+    kv('Minimum away time', '1m') +
+    kv('Effective full-cap time', `${+effH.toFixed(2)}h <small>of active output</small>`) +
+    kv('Offline returns', S.offCount ? `${S.offCount.toLocaleString()} <small>${fmtT(S.offCounted)} / ${fmtT(S.offSec)}</small>` : '0 yet') +
+    `<div class="d" style="margin-top:6px;padding-top:6px;border-top:1px solid var(--line)"><b>Max offline haul:</b> ${haul || 'Build facilities to earn while away.'}</div></div>`;
+
+  // Legacy & prestige
+  h += `<h2>Legacy &amp; prestige</h2><div class="card">` +
+    kv('Current era', `Era ${S.eras + 1} <small>${S.eras} reset${S.eras === 1 ? '' : 's'}</small>`) +
+    kv('Era duration', fmtT(eraSec)) +
+    kv('Legacy total', `<span style="color:var(--gold)">${S.lp.toLocaleString()}</span> <small>+${S.lp * 4}% prod</small>`) +
+    kv('Available / spent', `${S.lpFree.toLocaleString()} / ${lpSpent.toLocaleString()}`) +
+    kv('Legacy gain mult', `×${fmtMul(md.lpx)}`) +
+    kv('Pending on reset', `+${lpPend.toLocaleString()} <small>${G.canEra() ? 'ready' : S.done.jupiter ? `need ${fmt(nextCr)} CR` : 'needs Jupiter'}</small>`) +
+    kv('Next +1 Legacy at', `${fmt(nextCr)} CR <small>${fmt(Math.max(0, nextCr - S.run.cr))} left</small>`) +
+    bar(lpProg) +
+    kv('Legacy perks', `${perksOwned} / ${perksMax}`) +
+    kv('Next era starting credits', `${fmt(20 + 1e5 * (S.perks.seed || 0))} CR`) +
+    '</div>';
+
+  // Activity & launches
+  h += `<h2>Activity &amp; launches</h2><div class="card">` +
+    kv('Agency founded', new Date(S.start).toLocaleDateString(undefined, {year:'numeric', month:'short', day:'numeric'})) +
+    kv('Total taps (LAUNCH)', S.taps.toLocaleString()) +
+    kv('Heavy payloads', (S.payloads || 0).toLocaleString()) +
+    kv('Current tap value', `${fmtD(tapNow)} CR`) +
+    kv('Tap breakdown', `Base ${fmtD(tapBase)} + passive ${fmtD(rt.r.cr * 0.25)}`) +
+    kv('Base tap multiplier', `×${fmtMul(md.tap * tapUpM)}`) +
+    kv('Payload duration', `${paySec}s <small>${payCd}s recharge</small>`) +
+    kv('Launch autopilot', `${autoLv} /s <small>+${fmtD(autoCr)} CR/s</small>`) +
+    kv('Signals caught', S.signals.toLocaleString()) +
+    kv('Solar maximum', S.boost > t ? `<span style="color:var(--gold)">×2 (${fmtT((S.boost - t) / 1000)})</span>` : 'Inactive') +
+    '</div>';
+
+  // Production multipliers
+  const gm = k => 1 + ((gr[k] && gr[k].all) || 0);
+  h += `<h2>Production multipliers<span>×${fmtMul(md.all * rt.grid)}</span></h2><div class="card">` +
+    kv('Energy grid', `×${fmtMul(rt.grid)} <small>${fmt(rt.energy)} energy</small>`) +
+    kv('Base upgrades', `×${fmtMul(gm('up'))}`) +
+    kv('Technologies', `×${fmtMul(gm('tech'))}${S.repeat ? ` <small>incl. ${S.repeat} repeat</small>` : ''}`) +
+    kv('Skills', `×${fmtMul(gm('skill'))}`) +
+    kv('Flagship systems', `×${fmtMul(gm('ship'))}`) +
+    kv('Planetary bases', `×${fmtMul(gm('station'))}${md.stx > 1 ? ` <small>skill ×${fmtMul(md.stx)}</small>` : ''}`) +
+    kv('Crew', `×${fmtMul(gm('crew'))}`) +
+    kv('Missions &amp; colonies', `×${fmtMul(gm('colony'))} <small>${Object.keys(S.done).length} mis · ${colLevels} col</small>`) +
+    kv('Awards &amp; Legacy', `×${fmtMul(gm('meta'))} <small>${Object.keys(S.ach).length} ach · ${S.lp} LP</small>`) +
+    (flare > 1 ? kv('Solar flare bonus', '<span style="color:var(--gold)">×2</span>') : '') +
+    kv('Mining yield', `×${fmtMul(md.mine * G.droneMult())} <small>drone ×${fmtMul(G.droneMult())}</small>`) +
+    kv('Grid energy mult', `×${fmtMul(md.power)}`) +
+    kv('Mission speed', `×${fmtMul(md.speed)}`) +
+    kv('Ark voyage speed', `×${fmtMul(md.voyage)}`) +
+    kv('Build cost discount', `−${Math.round((1 - md.cheap) * 100)}% <small>/ −60% max</small>`) +
+    kv('Ship &amp; base discount', `−${Math.round((1 - md.modc) * 100)}% <small>/ −50% max</small>`) +
+    kv('Crew cost growth', `×${md.recg.toFixed(2)}/hire <small>base ×${RECRUIT_BASE_G.toFixed(2)}</small>`) +
+    kv('Skill training speed', `×${fmtMul(md.skillspd)}`) +
+    (md.rew > 1 ? kv('Mission reward mult', `×${fmtMul(md.rew)}`) : '') +
+    (md.sig > 1 ? kv('Signal reward mult', `×${fmtMul(md.sig)}`) : '') +
+    (md.rare > 1 ? kv('Rare crew weight', `×${fmtMul(md.rare)}`) : '') +
+    kv('Crew berths', `${S.crew.length} / ${md.slots} <small>base 3</small>`) +
+    '</div>';
+
+  // Resources table
+  const resList = KEYS.filter(k => k === 'cr' || k === 'sci' || S.life[k] > 0 || rt.r[k] > 0 || ((k === 'metal' || k === 'ice') && S.done.leo));
+  h += `<h2>Resources<span>earned</span></h2><div class="card"><div class="rgrid">` +
+    `<div class="rh">Res</div><div class="rh rc">Rate/s</div><div class="rh rc">This era</div><div class="rh rc">Lifetime</div>` +
+    resList.map(k => `<div class="rn" style="color:${rCol(k)}">${RES[k].s}<small>×${fmtMul(md.mult[k] * rt.grid)}</small></div>` +
+      `<div class="rc">+${fmtD(rt.r[k])}</div><div class="rc">${fmt(S.run[k])}</div><div class="rc">${fmt(S.life[k])}</div>`).join('') +
+    '</div></div>';
+
+  // Exploration & infrastructure
+  h += `<h2>Exploration &amp; progress</h2><div class="card">` +
+    kv('Zones unlocked', `${zonesOpen} / ${ZONES.length}`) +
+    kv('Facilities built', `${facTotal.toLocaleString()} <small>${facTypes}/${FAC.length} types</small>`) +
+    kv('Upgrades installed', `${Object.keys(S.up).length} / ${TOTAL_UPGRADES}`) +
+    kv('Mining drones', `${S.drones.toLocaleString()} / ${droneSlots} <small>${G.idle()} idle</small>`) +
+    kv('Missions completed', `${Object.keys(S.done).length} / ${MISSIONS.length}`) +
+    bar(Object.keys(S.done).length / MISSIONS.length) +
+    kv('Base modules', `${stBuilt} / ${stMax} <small>${stFull}/${STATIONS.length} full</small>`) +
+    kv('Flagship engine', `${ENGINES[S.ship.engine].n} <small>${S.ship.engine + 1}/${ENGINES.length}</small>`) +
+    kv('Flagship module levels', modLevels.toLocaleString()) +
+    kv('The Ark', `${S.ark} / ${ARK.length}`) +
+    kv('Technologies', `${Object.keys(S.tech).length} / ${Object.keys(TECH).length}${S.repeat ? ` <small>+${S.repeat}</small>` : ''}`) +
+    bar(Object.keys(S.tech).length / Object.keys(TECH).length) +
+    kv('Skills trained', `${skillRanks} / ${SKILL_MAX_RANKS} <small>${docCount}/${SKILL_BRANCHES.length} doctrines</small>`) +
+    bar(skillRanks / SKILL_MAX_RANKS) +
+    kv('Active skill', actSkill) +
+    kv('Crew', `${S.crew.length} / ${md.slots} <small>${S.recruits} hired · avg lv ${avgCrew}</small>`) +
+    kv('Star systems settled', `${Object.keys(S.col).length} / ${SYSTEMS.length} <small>${colLevels}/${SYSTEMS.length * 5} lv</small>`) +
+    bar(Object.keys(S.col).length / SYSTEMS.length) +
+    kv('Awards earned', `${Object.keys(S.ach).length} / ${ACH.length}`) +
+    kv('Active flight', flight) +
+    '</div>';
+
   return h;
 }
 
@@ -222,6 +702,203 @@ function showConflict() {
   $('#modal>div').innerHTML = `<h3>Which save?</h3><p><b>Google Drive</b><br>${line(k.data.state, k.data.savedAt)}</p><p><b>This device</b><br>${line(S, S.last)}</p><p class="d">The other one will be replaced.</p><button class="buy wide ok" data-a="gcloud"><strong>Use Google Drive save</strong></button><button class="buy wide" data-a="gdevice"><strong>Keep this device</strong></button>`;
   $('#modal').style.display = 'grid';
 }
+function themeCard() {
+  const btns = THEMES.map(t => `<button class="th ${curTheme === t.id ? 'on' : ''}" data-a="theme:${t.id}" aria-pressed="${curTheme === t.id}"><span class="sw"><i style="background:${t.sw[0]}"></i><i style="background:${t.sw[1]}"></i><i style="background:${t.sw[2]}"></i></span><span>${esc(t.n)}</span></button>`).join('');
+  return `<div class="card"><div class="t">Theme</div><div class="d">Choose the interface palette. Saved on this device.</div><div class="themes">${btns}</div></div>`;
+}
+function notifCard() {
+  const sup = notifSupported(), perm = notifPerm(), on = notifActive();
+  let h = `<div class="card"><div class="row"><div class="grow"><div class="t">Notifications</div><div class="d">System alert when a mission, Ark voyage, or skill training finishes in the background.</div></div><span class="tag" style="color:${on ? 'var(--ok)' : 'var(--mute)'}">${!sup ? 'Unavailable' : on ? 'On' : 'Off'}</span></div>`;
+  if (!sup) h += '<div class="d" style="margin-top:6px">Not supported in this browser.</div>';
+  else if (perm === 'denied') h += '<div class="d" style="color:var(--warn);margin-top:6px">Blocked by browser settings. Allow notifications for this site (or open the app in its own tab).</div>';
+  else {
+    h += wide('notif', !on, on ? 'Disable notifications' : 'Enable notifications');
+    if (on) h += wide('notiftest', true, 'Send test notification');
+  }
+  if (notifMsg) h += `<div class="d" style="color:var(--gold);margin-top:6px">${esc(notifMsg)}</div>`;
+  return h + '</div>';
+}
+
+/* ---------- BETA TOOLS (remove before final release) ---------- */
+const BETA_ON = typeof BETA_TOOLS !== 'undefined' && BETA_TOOLS;
+const SPEED_KEY = 'lagrange.beta.speed.v1';
+const FREE_KEY = 'lagrange.beta.free.v1';
+const SPEEDS = [1, 2, 5, 10, 50, 250];
+let gameSpeed = 1;
+if (BETA_ON) try {
+  const v = +localStorage.getItem(SPEED_KEY); if (SPEEDS.includes(v)) gameSpeed = v;
+  G.free = localStorage.getItem(FREE_KEY) === '1';
+} catch (e) {}
+function toggleFree() {
+  if (!BETA_ON) return;
+  G.free = !G.free;
+  try { localStorage.setItem(FREE_KEY, G.free ? '1' : '0'); } catch (e) {}
+  toast(G.free ? 'Free purchases: ON' : 'Free purchases: OFF');
+}
+function setSpeed(v) {
+  if (!BETA_ON) return;
+  const n = +v;
+  if (!SPEEDS.includes(n) || n === gameSpeed) return;
+  gameSpeed = n;
+  try { localStorage.setItem(SPEED_KEY, String(n)); } catch (e) {}
+  scheduleNotifs();
+  toast(n === 1 ? 'Game speed: normal (×1)' : `Game speed: ×${n}`);
+}
+const _toSet = a => Object.fromEntries(a.map(k => [k, 1]));
+const _doneTo = id => _toSet(MISSIONS.slice(0, MISSIONS.findIndex(m => m.id === id) + 1).map(m => m.id));
+const _techKeys = n => BRANCHES.flatMap(b => Array.from({length: n}, (_, i) => b.id + (i + 1)));
+const _upsFor = (fac, tap = 0, skip = [], ctx = null) => {
+  const u = {};
+  for (let i = 1; i <= tap; i++) u['t' + i] = 1;
+  for (const [id, n] of Object.entries(fac)) {
+    FACUP_N.forEach((need, i) => { if (n >= need) u[id + '_' + i] = 1; });
+  }
+  if (ctx) {
+    const snap = {done: ctx.done || {}, fac, drones: ctx.drones || 0, st: ctx.st || {}, up: u};
+    for (const b of BASEUP) if (baseUpReqMet(b, snap)) u[b.id] = 1;
+  }
+  for (const k of skip) delete u[k];
+  return u;
+};
+const _CREW = [
+  ['Ada Nowak','sci'],['Tomasz Reyes','eng'],['Mei Tanaka','cmd'],['Amara Okafor','pao'],
+  ['Lars Lindqvist','geo'],['Priya Iyer','pil'],['Diego Silva','bot'],['Zofia Kowalska','nuc'],
+  ['Elena Petrov','cmd'],['Kofi Mensah','sci'],['Yuki Tanaka','eng'],['Noor Haddad','pao']
+];
+const _crew = list => list.map(([i, r, lv]) => ({id:'beta-' + i, name:_CREW[i][0], role:_CREW[i][1], r, lv}));
+const _allSt = () => Object.fromEntries(STATIONS.map(s => [s.id, s.mods.length]));
+const PRESETS = [
+  {id:'early', n:'1. Early Orbit', d:'Era 1 · LEO reached · first crew & upgrades open', build:() => {
+    const fac = {radio:16, solar:6, lab:8, factory:5, sats:2};
+    return {done:_doneTo('leo'), ship:{engine:0, hull:1, reactor:1}, fac,
+      up:{t1:1, t2:1, radio_0:1, solar_0:1, lab_0:1, b_e1:1, b_e4:1}, tech:_toSet(['i1','c1','x1']),
+      st:{iss:2}, crew:_crew([[0,0,2]]), recruits:1,
+      res:{cr:6e4, sci:450}, run:{cr:2.4e5, sci:1.4e3}, life:{cr:2.4e5, sci:1.4e3},
+      taps:142, payloads:4, signals:2, ageH:0.7};
+  }},
+  {id:'mining', n:'2. Moon & Asteroids', d:'Era 1 · NEO reached · 24/19 drones (all sites full)', build:() => {
+    const fac = {radio:40, solar:22, lab:26, factory:28, sats:18, orblab:14, regolith:14, icedrill:10, fission:4};
+    const done = _doneTo('neo'), st = {iss:5, gate:2};
+    return {done, ship:{engine:1, hull:2, hab:1, reactor:2, cargo:2, nav:1, comms:1}, fac,
+      up:_upsFor(fac, 3, ['icedrill_0','fission_0','regolith_3','b_n2','b_n3','b_n4'], {done, drones:24, st}),
+      tech:_toSet(['p1','i1','i2','l1','l2','c1','c2','e1','x1','x2']),
+      st, drones:24,
+      crew:_crew([[0,1,3],[1,0,3],[4,1,2]]), recruits:4,
+      res:{cr:3.5e7, metal:9e4, ice:4e4, sci:1.8e4},
+      run:{cr:1.2e8, metal:3.1e5, ice:1.4e5, sci:1.1e5},
+      life:{cr:1.2e8, metal:3.1e5, ice:1.4e5, sci:1.1e5},
+      taps:680, payloads:19, signals:7, offCount:1, offSec:7200, offCounted:7200, ageH:6};
+  }},
+  {id:'belt', n:'3. Mars & Belt', d:'Era 1 · Mercury flight (~45s left) · 90% offline', build:() => {
+    const fac = {radio:75, solar:50, lab:55, factory:60, sats:45, orblab:38, regolith:35, icedrill:30, fission:18, colony:20, sabatier:18, marsmine:20};
+    const done = _doneTo('belt'), st = {iss:8, gate:5, ares:4, ceres:2};
+    return {done, ship:{engine:2, hull:4, hab:2, reactor:4, cargo:5, nav:3, comms:3}, fac,
+      up:_upsFor(fac, 5, ['marsmine_0','b_b2','b_b3','b_b4'], {done, drones:90, st}),
+      tech:_toSet([..._techKeys(3).filter(k => k !== 'p3'), 'i4', 'l4', 'c4', 'x4']),
+      skills:{o1:2, k1:2, e1:2, s1:2}, training:{id:'k1', left:30},
+      st, drones:90,
+      crew:_crew([[0,1,4],[1,1,4],[2,2,4],[4,1,3],[5,0,3]]), recruits:7,
+      res:{cr:8e10, metal:1.4e8, ice:6e7, sci:1.2e9},
+      run:{cr:4.2e11, metal:6.5e8, ice:2.8e8, sci:4.5e9},
+      life:{cr:4.2e11, metal:6.5e8, ice:2.8e8, sci:4.5e9},
+      mis:{id:'mercury', left:45, dur:720},
+      taps:1450, payloads:46, signals:14, offCount:4, offSec:43200, offCounted:39600, ageH:30};
+  }},
+  {id:'jupiter', n:'4. Jupiter & Legacy', d:'Era 1 · Jupiter reached · ~13 Legacy ready to reset', build:() => {
+    const fac = {radio:110, solar:80, lab:85, factory:95, sats:78, orblab:68, regolith:62, icedrill:56, fission:36, colony:45, sabatier:42, marsmine:45, mirror:28, forge:26, europa:20, ganymede:20};
+    const done = _doneTo('jupiter'), st = {iss:10, gate:6, ares:6, ceres:4, venus:3, caloris:3, callisto:2};
+    return {done, ship:{engine:3, hull:6, hab:3, reactor:6, cargo:8, nav:5, comms:5}, fac,
+      up:_upsFor(fac, 6, ['ganymede_0','b_j2','b_j3'], {done, drones:135, st}),
+      tech:_toSet(_techKeys(4).filter(k => k !== 'p4')),
+      skills:{o1:3, o2:1, k1:3, k6:1, e1:2, e2:1, s1:3, s6:1},
+      st, drones:135,
+      crew:_crew([[0,1,5],[1,1,5],[2,3,6],[3,2,5],[4,1,4],[5,1,4]]), recruits:10,
+      res:{cr:1.8e13, metal:2.8e10, ice:1.4e10, sci:1.8e10},
+      run:{cr:5.5e13, metal:8.2e10, ice:4.1e10, sci:3.5e10},
+      life:{cr:5.5e13, metal:8.2e10, ice:4.1e10, sci:3.5e10},
+      taps:2340, payloads:82, signals:22, offCount:9, offSec:126000, offCounted:112000, ageH:78};
+  }},
+  {id:'ark', n:'5. Heliopause & The Ark', d:'Era 2 · 4/5 Ark stages · 10 LP free for skills/perks · 100% offline', build:() => {
+    const fac = {radio:160, solar:120, lab:130, factory:145, sats:125, orblab:115, regolith:105, icedrill:98, fission:68, colony:88, sabatier:82, marsmine:88, mirror:64, forge:62, europa:54, ganymede:56, titan:42, scoop:38, darklab:24, antifac:12};
+    const done = _doneTo('helio'), st = {iss:10, gate:6, ares:8, ceres:7, titanst:5, venus:6, caloris:6, callisto:6, miranda:4, triton:3, sputnik:2};
+    return {done, eras:1, lp:58, lpFree:10,
+      perks:{seed:2, auto:2, night:2, cheap:2, fast:1},
+      skills:{o1:3, o2:2, o3:3, k1:3, k2:2, k6:2, e1:2, e2:2, e3:2, s1:3, s2:3, s6:2},
+      ship:{engine:5, hull:10, hab:6, reactor:10, cargo:12, nav:8, comms:8}, fac,
+      up:_upsFor(fac, 9, ['antifac_0','b_p1','b_h1'], {done, drones:220, st}),
+      tech:_toSet([..._techKeys(5), 'c6', 'l6']),
+      st, drones:220, ark:4,
+      crew:_crew([[0,2,7],[1,2,6],[2,3,8],[3,2,6],[4,1,6],[5,2,6],[6,1,5],[7,2,6],[8,1,5]]), recruits:18,
+      res:{cr:2.4e17, metal:1.9e14, ice:8.5e13, sci:1.6e14, he3:1.8e9, am:4.2e6},
+      run:{cr:6.5e17, metal:5.2e14, ice:2.3e14, sci:6.5e14, he3:4.8e9, am:1.1e7},
+      life:{cr:9.2e17, metal:7.1e14, ice:3.1e14, sci:9.0e14, he3:6.2e9, am:1.4e7},
+      taps:4120, payloads:165, signals:38, offCount:21, offSec:360000, offCounted:310000, ageH:220, eraH:85};
+  }},
+  {id:'sandbox', n:'6. Endgame Sandbox', d:'Era 5 · 50h/100% offline · 36/36 tech · 4 Doctrines · 6 colonies', build:() => {
+    const fac = {radio:220, solar:180, lab:190, factory:210, sats:185, orblab:175, regolith:165, icedrill:155, fission:115, colony:140, sabatier:135, marsmine:140, mirror:110, forge:108, europa:96, ganymede:98, titan:84, scoop:78, darklab:64, antifac:48};
+    const done = _doneTo('oort'), st = _allSt();
+    return {done, eras:4, lp:420, lpFree:30,
+      perks:{seed:4, auto:4, night:4, cheap:4, fast:3, vet:1, mind:1},
+      skills:{o1:5, o2:4, o3:5, o4:4, o5:2, o6:3, o7:3, k1:5, k2:3, k6:4, k7:3, k9:5, k10:4, k5:2, e1:5, e2:3, e3:5, e4:4, e5:2, e6:3, e8:3, s1:5, s2:3, s6:5, s7:4, s8:2, s10:3},
+      skillU:{o4:1, o5:1, k10:1, k5:1, e4:1, e5:1, s8:1},
+      doctrine:{ops:'o5', cmd:'k5', eng:'e5', sci:'s8'},
+      ship:{engine:6, hull:15, hab:9, reactor:15, cargo:16, nav:10, comms:12}, fac,
+      up:_upsFor(fac, 10, [], {done, drones:320, st}),
+      tech:_toSet(_techKeys(6)), repeat:6,
+      st, drones:320, ark:5,
+      col:{proxima:3, barnard:2, lalande:2, ross128:1, tauceti:2, trappist:1},
+      voy:{id:'wolf1061', left:60, dur:240},
+      crew:_crew([[0,2,9],[1,2,9],[2,3,10],[3,2,8],[4,2,8],[5,2,8],[6,1,7],[7,3,9],[8,2,8],[9,2,7],[10,1,7],[11,2,8]]), recruits:28,
+      res:{cr:4.5e20, metal:3.2e17, ice:1.4e17, sci:1.2e17, he3:1.2e12, am:8.5e9},
+      run:{cr:1.2e21, metal:8.5e17, ice:3.8e17, sci:4.5e17, he3:3.1e12, am:2.2e10},
+      life:{cr:3.8e21, metal:2.6e18, ice:1.1e18, sci:1.1e18, he3:8.9e12, am:6.4e10},
+      taps:8920, payloads:410, signals:74, offCount:52, offSec:1296000, offCounted:1080000, ageH:720, eraH:140};
+  }}
+];
+function loadPreset(id) {
+  if (!BETA_ON) return;
+  const p = PRESETS.find(x => x.id === id); if (!p) return;
+  const t = now(), d = p.build(), st = newState(t);
+  st.seen = {...S.seen};
+  Object.assign(st, d);
+  st.res = {...zeroRes(), ...d.res};
+  st.run = {...zeroRes(), ...d.run};
+  st.life = {...zeroRes(), ...d.life};
+  st.ship = {engine:0, ...d.ship};
+  st.start = t - Math.round((d.ageH || 1) * 3600e3);
+  st.eraStart = t - Math.round((d.eraH || d.ageH || 1) * 3600e3);
+  delete st.ageH; delete st.eraH;
+  st.mis = d.mis ? {id:d.mis.id, start:t - (d.mis.dur - d.mis.left) * 1000, end:t + d.mis.left * 1000} : null;
+  st.voy = d.voy ? {id:d.voy.id, start:t - (d.voy.dur - d.voy.left) * 1000, end:t + d.voy.left * 1000} : null;
+  st.training = null;
+  st.doctrine = {...(d.doctrine || {})};
+  st.docSwap = {};
+  st.pay = t - 30e3;
+  st.last = t;
+  const tmp = createGame(st);
+  if (d.training && SKILL[d.training.id]) {
+    const dur = Math.max(d.training.left, tmp.skillTime(d.training.id));
+    st.training = {id:d.training.id, start:t - (dur - d.training.left) * 1000, end:t + d.training.left * 1000};
+  }
+  if (st.drones > 0) tmp.autoFill();
+  tmp.checkAch();
+  Cloud.forget();
+  G.events.length = 0;
+  for (const k of Object.keys(S)) delete S[k];
+  Object.assign(S, st);
+  if (sigKind) { sigKind = null; $('#signal').style.display = 'none'; }
+  sigAt = t + 100e3;
+  lastNotifId = '';
+  save(); scheduleNotifs();
+  toast('Loaded: ' + p.n, 'big');
+}
+function betaCard() {
+  const sp = SPEEDS.map(v => `<button class="${gameSpeed === v ? 'on' : ''}" data-a="speed:${v}" aria-pressed="${gameSpeed === v}">×${v}</button>`).join('');
+  const freeRow = `<div class="preset"><div class="grow"><div class="t">Free purchases</div><div class="d">Buy facilities, upgrades, tech, skill unlocks, flights, crew and Legacy perks without spending resources (unlock requirements stay active).</div></div>${btn('free', G.free, G.free ? 'On' : 'Off')}</div>`;
+  const rows = PRESETS.map(p => `<div class="preset"><div class="grow"><div class="t">${esc(p.n)}</div><div class="d">${esc(p.d)}</div></div>${btn('preset:' + p.id, ui.confirm === 'p:' + p.id, ui.confirm === 'p:' + p.id ? 'Confirm' : 'Load')}</div>`).join('');
+  return `<div class="card beta"><div class="row"><div class="grow"><div class="t">Beta tools</div><div class="d">Testing helpers — will be removed in the final release.</div></div><span class="tag" style="color:var(--warn)">Beta</span></div><div class="d" style="margin-top:8px"><b>Game speed</b> — scales production, flights and timers while open (offline stays ×1).</div><div class="spd">${sp}</div>${freeRow}<div class="d" style="margin:6px 0 4px;padding-top:8px;border-top:1px solid var(--line)"><b>Test saves</b> — replaces your current save (tap twice to confirm).</div>${rows}</div>`;
+}
+/* ---------- end BETA TOOLS ---------- */
 
 /* ---------- canvas maps ---------- */
 const PLANETS = [ /* L0: mean longitude at J2000 (deg), period in days */
@@ -246,19 +923,20 @@ function drawSolar(cv) {
   const days = (now() - Date.UTC(2000, 0, 1, 12)) / 86400e3;
   c.font = '10px PlexCond, sans-serif'; c.textAlign = 'center';
   c.fillStyle = '#d8b774'; c.beginPath(); c.arc(m, m, 6, 0, 7); c.fill();
-  c.fillStyle = '#56627e';
+  c.fillStyle = TC.mute; c.globalAlpha = 0.55;
   for (let i = 0; i < 240; i++) { const a = i * 2.39996, r = R(2.2 + (i * 0.618 % 1) * 1.1); c.fillRect(m + Math.cos(a) * r, m + Math.sin(a) * r, 1, 1); }
+  c.globalAlpha = 1;
   for (const p of PLANETS) {
     const r = R(p.au), known = p.L0 !== null;
-    c.strokeStyle = '#22272f'; c.beginPath(); c.arc(m, m, r, 0, 7); c.stroke();
+    c.strokeStyle = TC.line; c.beginPath(); c.arc(m, m, r, 0, 7); c.stroke();
     if (!known) continue;
     const a = (p.L0 + 360 * days / p.P) * Math.PI / 180, x = m + Math.cos(a) * r, y = m - Math.sin(a) * r;
     c.fillStyle = p.c; c.beginPath(); c.arc(x, y, p.au > 5 && p.au < 10 ? 6 : 4, 0, 7); c.fill();
     const base = BASES.find(b => b.body === p.n || (p.n === 'Earth' && b.body === 'Earth orbit'));
-    if (base && (S.st[base.st] || (p.n === 'Earth' && S.st.gate))) { c.strokeStyle = '#c8733f'; c.beginPath(); c.arc(x, y, 9, 0, 7); c.stroke(); }
-    c.fillStyle = '#9aa1ab'; c.fillText(p.n, Math.max(24, Math.min(w - 24, x)), y - 8);
+    if (base && (S.st[base.st] || (p.n === 'Earth' && S.st.gate))) { c.strokeStyle = TC.acc; c.beginPath(); c.arc(x, y, 9, 0, 7); c.stroke(); }
+    c.fillStyle = TC.mute; c.fillText(p.n, Math.max(24, Math.min(w - 24, x)), y - 8);
   }
-  if (S.mis) { const p = (now() - S.mis.start) / (S.mis.end - S.mis.start); c.fillStyle = '#c8733f'; c.textAlign = 'left'; c.fillText('▲ ' + MISSIONS.find(x => x.id === S.mis.id).n + ' ' + Math.floor(Math.min(1, p) * 100) + '%', 10, w - 10); }
+  if (S.mis) { const p = (now() - S.mis.start) / (S.mis.end - S.mis.start); c.fillStyle = TC.acc; c.textAlign = 'left'; c.fillText('▲ ' + MISSIONS.find(x => x.id === S.mis.id).n + ' ' + Math.floor(Math.min(1, p) * 100) + '%', 10, w - 10); }
 }
 const SPC = {O:'#9bb8ff',B:'#aabfff',A:'#cad7ff',F:'#f8f7ff',G:'#fff0c8',K:'#ffd2a1',M:'#ff9d7a',D:'#dfe6ff'};
 function starXY(s, m) {
@@ -269,16 +947,16 @@ function starXY(s, m) {
 function drawStars(cv) {
   const [c, w] = fit(cv), m = w / 2;
   c.font = '10px PlexCond, sans-serif'; c.textAlign = 'center';
-  for (const ly of [10, 20, 40]) { const r = Math.log(1 + ly / 6) / Math.log(1 + 80 / 6) * (m - 18); c.strokeStyle = '#22272f'; c.beginPath(); c.arc(m, m, r, 0, 7); c.stroke(); c.fillStyle = '#4a5775'; c.fillText(ly + ' ly', m, m + r - 3); }
+  for (const ly of [10, 20, 40]) { const r = Math.log(1 + ly / 6) / Math.log(1 + 80 / 6) * (m - 18); c.strokeStyle = TC.line; c.beginPath(); c.arc(m, m, r, 0, 7); c.stroke(); c.fillStyle = TC.mute; c.fillText(ly + ' ly', m, m + r - 3); }
   for (const s of SKY) { const [x, y] = starXY({x:s[0], y:s[1], ly:Math.hypot(s[0], s[1], s[2])}, m); c.globalAlpha = 0.45; c.fillStyle = SPC[s[3]] || '#ff9d7a'; const z = Math.max(0.8, 2.6 - s[5] / 6); c.beginPath(); c.arc(x, y, z, 0, 7); c.fill(); }
   c.globalAlpha = 1;
   c.fillStyle = '#ffd166'; c.beginPath(); c.arc(m, m, 4, 0, 7); c.fill(); c.fillText('Sun', m, m - 7);
   for (const s of SYSTEMS) {
     const [x, y] = starXY(s, m), sel = ui.sys === s.id;
     c.fillStyle = SPC[s.spec[0]] || '#ff9d7a'; c.beginPath(); c.arc(x, y, 3, 0, 7); c.fill();
-    c.strokeStyle = S.col[s.id] ? '#8fae8b' : sel ? '#c8733f' : '#7e9cb8'; c.lineWidth = sel ? 2 : 1; c.beginPath(); c.arc(x, y, 7, 0, 7); c.stroke(); c.lineWidth = 1;
-    if (sel || S.col[s.id] || s.ly < 9) { c.fillStyle = '#dbe4f8'; c.fillText(s.name, x, y - 10); }
-    if (S.voy && S.voy.id === s.id) { const p = Math.min(1, (now() - S.voy.start) / (S.voy.end - S.voy.start)); c.strokeStyle = '#c8733f'; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(m, m); c.lineTo(x, y); c.stroke(); c.setLineDash([]); c.fillStyle = '#c8733f'; c.beginPath(); c.arc(m + (x - m) * p, m + (y - m) * p, 4, 0, 7); c.fill(); }
+    c.strokeStyle = S.col[s.id] ? TC.ok : sel ? TC.acc : TC.blue; c.lineWidth = sel ? 2 : 1; c.beginPath(); c.arc(x, y, 7, 0, 7); c.stroke(); c.lineWidth = 1;
+    if (sel || S.col[s.id] || s.ly < 9) { c.fillStyle = TC.text; c.fillText(s.name, x, y - 10); }
+    if (S.voy && S.voy.id === s.id) { const p = Math.min(1, (now() - S.voy.start) / (S.voy.end - S.voy.start)); c.strokeStyle = TC.acc; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(m, m); c.lineTo(x, y); c.stroke(); c.setLineDash([]); c.fillStyle = TC.acc; c.beginPath(); c.arc(m + (x - m) * p, m + (y - m) * p, 4, 0, 7); c.fill(); }
   }
 }
 
@@ -309,35 +987,41 @@ const ICONS = {
   lab:['Lab','M9 3h6M10 3v6L4 19a2 2 0 0 0 2 3h12a2 2 0 0 0 2-3L14 9V3M7 15h10'],
   hq:['HQ','M12 8m-4 0a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21c0-4 4-6 8-6s8 2 8 6']
 };
+const TABS = Object.keys(ICONS);
 const VIEWS = {base:vBase, map:vMap, ship:vShip, lab:vLab, hq:vHQ};
 
 function launchButton(rt) {
-  const c = G.charge(now()), ready = c >= 1;
+  const c = G.charge(now()), ready = c >= 1, cd = G.payloadCd();
   const top = ready ? Object.entries(G.payload(rt)).slice(0, 3).map(([k, v]) => `+${fmt(v)} ${RES[k].s}`).join('  ') : `+${fmt(G.tapValue(rt))} CR per tap`;
-  const sub = ready ? `${G.payloadSeconds()} s of all production` : `Heavy payload in ${Math.ceil((1 - c) * 60)} s`;
+  const sub = ready ? `${G.payloadSeconds()} s of all production` : `Heavy payload in ${Math.ceil((1 - c) * cd)} s`;
   return `<button class="launch ${ready ? 'ready' : ''}" data-a="tap"><i style="width:${(c * 100).toFixed(0)}%"></i><span>${ready ? 'LAUNCH PAYLOAD' : 'LAUNCH'}</span><small>${top} · ${sub}</small></button>`;
 }
 function render() {
   const rt = G.rates();
   const show = ['cr','metal','ice','sci','he3','am'].filter(k => k === 'cr' || k === 'sci' || S.life[k] > 0 || (k === 'metal' && S.done.leo) || (k === 'ice' && S.done.leo));
-  paint($('#res'), show.map(k => `<div class="r"><small style="color:${RES[k].c}">${RES[k].n}</small><b>${fmt(S.res[k])}</b><i>+${fmt(rt.r[k])}/s</i></div>`).join(''));
-  const fly = S.mis ? `<small>Mission</small>${fmtT((S.mis.end - now()) / 1000)}` : '';
-  paint($('#goal'), `<b>NEXT</b><span>${G.objective()}</span><em>${S.boost > now() ? '<small>Flare</small>×2' : fly}</em>`);
+  paint($('#res'), show.map(k => `<div class="r"><small style="color:${rCol(k)}">${RES[k].n}</small><b>${fmt(S.res[k])}</b><i>+${fmt(rt.r[k])}/s</i></div>`).join(''));
+  const fly = S.mis ? `<small>Mission</small>${fmtT((S.mis.end - now()) / 1000)}`
+    : S.training ? `<small>Skill</small>${fmtT((S.training.end - now()) / 1000)}` : '';
+  const betaTag = BETA_ON ? [gameSpeed !== 1 && '×' + gameSpeed, G.free && 'FREE'].filter(Boolean).join(' · ') : '';
+  paint($('#goal'), `<b>NEXT${betaTag ? ' · ' + betaTag : ''}</b><span>${G.objective()}</span><em>${S.boost > now() ? '<small>Flare</small>×2' : fly}</em>`);
   paint($('#dock'), ui.tab === 'base' ? launchButton(rt) : '');
   document.body.classList.toggle('docked', ui.tab === 'base');
   const dots = {
-    base: G.upgradesAvailable().some(u => G.can(u.cost)) || (S.done.neo && G.idle() > 0),
+    base: G.upgradesAvailable().some(u => G.can(u.cost)) || droneAlert(),
     map: MISSIONS.some(m => G.missionState(m) === 'ok'),
     ship: !!(G.engineNext() && S.tech[G.engineNext().tech] && G.can(G.engineNext().cost)),
-    lab: Object.keys(TECH).some(id => G.techState(id) === 'ok'), hq:false};
+    lab: Object.keys(TECH).some(id => G.techState(id) === 'ok') || (!S.training && G.skillAnyReady()), hq:false};
   paint($('#nav'), Object.entries(ICONS).map(([id, [n, d]]) => `<button class="${ui.tab === id ? 'on' : ''}" data-a="tab:${id}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg>${n}${dots[id] ? '<em class="dot"></em>' : ''}</button>`).join(''));
   const view = $('#view'), key = ui.tab + ui.sub[ui.tab];
   // the guide goes under the sub-tab bar
   let html = VIEWS[ui.tab](rt);
   const at = html.indexOf('<div class="sub">'), end = html.indexOf('</div>', at) + 6;
   html = html.slice(0, end) + guideCard() + html.slice(end);
-  if (view.dataset.key !== key) { view.innerHTML = html; view.dataset.key = key; view.scrollTop = 0; ui.guide = false; }
-  else paint(view, html);
+  if (view.dataset.key !== key) {
+    view.innerHTML = html; view.dataset.key = key; view.scrollTop = 0; ui.guide = false;
+    view.classList.remove('slide-l', 'slide-r');
+    if (swipeDir) { void view.offsetWidth; view.classList.add(swipeDir > 0 ? 'slide-l' : 'slide-r'); swipeDir = 0; }
+  } else paint(view, html);
   const cv = view.querySelector('canvas');
   if (cv) (cv.getAttribute('data-map') === 'solar' ? drawSolar : drawStars)(cv);
 }
@@ -349,30 +1033,99 @@ function toast(msg, type = '') {
   while (box.children.length > 2) box.firstChild.remove();
   setTimeout(() => t.remove(), 3200);
 }
-function modal(html) { if (Cloud.st.conflict) return; $('#modal>div').innerHTML = html + '<button class="buy wide ok" data-a="close"><strong>Continue</strong></button>'; $('#modal').style.display = 'grid'; }
+const modalQ = [];
+function openModal(item) {
+  const html = typeof item === 'string' ? item : item.html;
+  if (item && item.onShow) item.onShow();
+  $('#modal>div').innerHTML = html + '<button class="buy wide ok" data-a="close"><strong>Continue</strong></button>';
+  $('#modal').style.display = 'grid';
+}
+function modal(html, onShow) {
+  if (Cloud.st.conflict) return;
+  const item = onShow ? {html, onShow} : html;
+  if ($('#modal').style.display === 'grid') modalQ.push(item);
+  else openModal(item);
+}
+function markVersion() { try { localStorage.setItem(VER_KEY, APP_VERSION); } catch (e) {} }
+function showChangelog(all = false, prev = null) {
+  if (!CHANGELOG.length) return;
+  let entries;
+  if (all) entries = CHANGELOG;
+  else {
+    const idx = prev ? CHANGELOG.findIndex(e => e.v === prev) : -1;
+    entries = idx > 0 ? CHANGELOG.slice(0, Math.min(idx, 3)) : [CHANGELOG[0]];
+  }
+  const latest = entries[0];
+  const body = entries.map(e =>
+    (entries.length > 1 ? `<div class="cl-head">v${esc(e.v)} · ${esc(e.title)}</div>` : '') +
+    `<ul class="cl-list">${e.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`
+  ).join('');
+  const sub = entries.length === 1 ? `<div class="d">${esc(latest.title)}</div>` : '';
+  const html = `<div class="cl-ver"><span class="tag" style="color:var(--acc)">v${esc(APP_VERSION)}</span></div><h3>${all ? 'Release notes' : 'What’s new'}</h3>${sub}${body}`;
+  modal(html, markVersion);
+}
+function checkUpdate() {
+  let prev = null;
+  try { prev = localStorage.getItem(VER_KEY); } catch (e) { return; }
+  if (fresh) { markVersion(); return; }
+  if (prev === APP_VERSION || Cloud.st.conflict) return;
+  showChangelog(false, prev);
+}
 function drain() {
   for (const e of G.events) {
-    if (e.type === 'mission') { const m = MISSIONS.find(m => m.id === e.msg); modal(`<h3>${m.n} reached</h3><p>${gotHTML(e.reward)}</p><p>All production +4%, permanently</p><div class="fact" style="text-align:left">${m.fact}</div>`); }
-    else if (e.type === 'colony') { const s = SYSTEMS.find(s => s.id === e.msg); modal(`<h3>${s.name}</h3><p>The Ark has arrived, ${s.ly} light-years from home. Colony level ${S.col[s.id]}.</p><p>+${8 * s.planets.length}% all production per level</p>`); }
-    else toast(e.msg, e.type);
+    if (e.type === 'mission') {
+      const m = MISSIONS.find(m => m.id === e.msg);
+      const nt = Object.values(TECH).filter(t => t.req === m.id && !S.tech[t.id]);
+      const lab = nt.length ? `<p class="d">Lab unlocked: <b style="color:var(--ok)">${nt.map(t => t.n).join(', ')}</b></p>` : '';
+      modal(`<h3>${m.n} reached</h3><p>${gotHTML(e.reward)}</p><p>All production +4%, permanently</p>${lab}<div class="fact" style="text-align:left">${m.fact}</div>`);
+      sendNotif('Lagrange Idle — Mission complete', `${m.n} reached! +4% all production permanently.`, `mis-${S.eras}-${m.id}`);
+      scheduleNotifs();
+    } else if (e.type === 'colony') {
+      const s = SYSTEMS.find(s => s.id === e.msg);
+      const nt = Object.keys(S.col).length === 1 ? Object.values(TECH).filter(t => t.req === 'col' && !S.tech[t.id]) : [];
+      const lab = nt.length ? `<p class="d">Lab unlocked: <b style="color:var(--ok)">${nt.map(t => t.n).join(', ')}</b></p>` : '';
+      modal(`<h3>${s.name}</h3><p>The Ark has arrived, ${s.ly} light-years from home. Colony level ${S.col[s.id]}.</p><p>+${8 * s.planets.length}% all production per level</p>${lab}`);
+      sendNotif('Lagrange Idle — Ark arrived', `${s.name} reached (colony level ${S.col[s.id]}).`, `col-${S.eras}-${s.id}-${S.col[s.id]}`);
+      scheduleNotifs();
+    } else if (e.type === 'skill') {
+      const s = SKILL[e.msg];
+      toast(`Skill trained: ${s.n} ${e.lv}/${s.max}${e.inactive ? ' (activate in Skills)' : ''}`, 'big');
+      sendNotif('Lagrange Idle — Skill trained', `${s.n} reached rank ${e.lv} of ${s.max}.`, `sk-${s.id}-${e.lv}`, false, 'lab', 'skill');
+      scheduleNotifs();
+    } else toast(e.msg, e.type);
   }
   G.events.length = 0;
 }
 
 /* ---------- input ---------- */
 const ACTIONS = {
-  tab:v => { ui.tab = v; }, sub:v => { ui.sub[ui.tab] = v; }, br:v => { ui.branch = v; }, mode:v => { ui.mode = v === 'max' ? v : +v; },
+  tab:v => { ui.tab = v; }, sub:v => { ui.sub[ui.tab] = v; }, br:v => { ui.branch = v; }, skbr:v => { ui.skBranch = v; },
+  sksel:v => { if (SKILL[v]) ui.skSel[SKILL[v].b] = v; },
+  skjump:v => { const s = SKILL[v]; if (s) { ui.skBranch = s.b; ui.skSel[s.b] = s.id; } },
+  skdoc:v => { if (G.activateDoctrine(v)) save(); },
+  mode:v => { ui.mode = v === 'max' ? v : +v; },
+  goskill:v => { ui.tab = 'lab'; ui.sub.lab = 'skill'; if (SKILL[v]) { ui.skBranch = SKILL[v].b; ui.skSel[SKILL[v].b] = v; } else if (v) ui.skBranch = v; },
   sys:v => { ui.sys = v; $('#view').scrollTop = 0; },
   fac:v => G.buyFac(v, ui.mode), up:v => G.buyUp(v), drone:() => G.buyDrone(ui.mode), add:v => G.assign(v, 1), rm:v => G.assign(v, -1), auto:() => G.autoFill(),
-  go:v => G.launch(v, now()) && toast('Liftoff!'), eng:() => G.upgradeEngine(), mod:v => G.buyMod(v), st:v => G.buildStation(v), ark:() => G.buildArk(),
-  voy:v => G.depart(v, now()) && toast('The Ark is under way'), res:v => G.research(v), rep:() => G.buyRepeat(),
+  go:v => { if (G.launch(v, now())) { toast('Liftoff!'); scheduleNotifs(); } }, eng:() => G.upgradeEngine(), mod:v => G.buyMod(v), st:v => G.buildStation(v), ark:() => G.buildArk(),
+  voy:v => { if (G.depart(v, now())) { toast('The Ark is under way'); scheduleNotifs(); } }, res:v => G.research(v), rep:() => G.buyRepeat(),
+  skbuy:v => { if (G.unlockSkill(v)) save(); },
+  sktrain:v => { const sw = !!(S.training && now() < S.training.end); if (G.startSkill(v, now())) { toast(`${sw ? 'Switched to' : 'Training'}: ${SKILL[v].n}`); save(); scheduleNotifs(); } },
+  skstop:() => { if (G.pauseSkill(now())) { toast('Skill training paused'); save(); scheduleNotifs(); } },
   rec:() => G.recruit(), train:v => G.train(v), perk:v => G.buyPerk(v),
   bye:(v, c) => { if (c === v) G.dismiss(v); else return v; },
-  era:(v, c) => { if (!G.canEra()) return; if (c === 'era') { G.newEra(now()); ui.tab = 'base'; save(); } else return 'era'; },
+  era:(v, c) => { if (!G.canEra()) return; if (c === 'era') { G.newEra(now()); ui.tab = 'base'; save(); scheduleNotifs(); } else return 'era'; },
   wipe:(v, c) => { if (c !== 'wipe') return 'wipe'; wiped = true; Cloud.forget(); try { localStorage.removeItem(SAVE_KEY); } catch (e) {} location.reload(); },
   export:() => { const t = $('#io'); t.value = btoa(unescape(encodeURIComponent(JSON.stringify(S)))); t.select(); try { document.execCommand('copy'); toast('Save code copied'); } catch (e) {} },
-  import:() => { try { const s = JSON.parse(decodeURIComponent(escape(atob($('#io').value.trim())))); if (s.v !== 1) throw 0; Cloud.forget(); Object.assign(S, newState(now()), s); toast('Save loaded'); save(); } catch (e) { toast('That code is not valid'); } },
-  close:() => { $('#modal').style.display = 'none'; },
+  import:() => { try { const s = JSON.parse(decodeURIComponent(escape(atob($('#io').value.trim())))); if (s.v !== 1) throw 0; Cloud.forget(); Object.assign(S, newState(now()), s); toast('Save loaded'); save(); scheduleNotifs(); } catch (e) { toast('That code is not valid'); } },
+  theme:v => { applyTheme(v); backdrop(); },
+  notif:() => { toggleNotif(); },
+  notiftest:() => { notifMsg = ''; if (sendNotif('Lagrange Idle', 'Mission notifications are active.', '', true)) toast('Test notification sent'); },
+  speed:v => { setSpeed(v); },
+  free:() => { toggleFree(); },
+  preset:(v, c) => { if (!BETA_ON) return; if (c === 'p:' + v) loadPreset(v); else return 'p:' + v; },
+  changelog:() => { showChangelog(true); },
+  close:() => { if (modalQ.length && !Cloud.st.conflict) openModal(modalQ.shift()); else $('#modal').style.display = 'none'; },
   about:() => { ui.guide = true; }, gotit:() => { S.seen[guideKey()] = 1; ui.guide = false; },
   gin:() => { Cloud.signIn(); }, gopen:() => Cloud.openPage(), gcancel:() => Cloud.cancel(), gsync:() => { Cloud.sync(); }, gout:() => Cloud.signOut(),
   gconf:() => { const id = $('#gid').value.trim(), secret = $('#gsecret').value.trim(); if (id && secret) Cloud.configure(id, secret); else toast('Paste both values'); },
@@ -388,7 +1141,52 @@ function act(el, x, y) {
   } else ui.confirm = ACTIONS[a](v, ui.confirm) || null;
   drain(); render();
 }
+let sw = null, swipeAt = 0, swipeDir = 0;
+function initSwipe() {
+  const view = $('#view');
+  view.addEventListener('animationend', () => view.classList.remove('slide-l', 'slide-r'));
+  const clear = () => {
+    if (!sw) return;
+    if (sw.drag) {
+      view.classList.remove('dragging');
+      try { if (view.hasPointerCapture && view.hasPointerCapture(sw.id)) view.releasePointerCapture(sw.id); } catch (e) {}
+    }
+    sw = null;
+  };
+  view.addEventListener('pointerdown', e => {
+    if (!e.isPrimary) return clear();
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if ($('#modal').style.display === 'grid' || e.target.closest('input, textarea, select')) return clear();
+    if (e.clientX > view.getBoundingClientRect().left + view.clientWidth) return clear();
+    sw = {id: e.pointerId, x: e.clientX, y: e.clientY, t: now(), type: e.pointerType, drag: false};
+  });
+  addEventListener('pointermove', e => {
+    if (!sw || sw.id !== e.pointerId) return;
+    const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
+    if (!sw.drag && sw.type === 'mouse' && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) {
+      sw.drag = true;
+      view.classList.add('dragging');
+      try { if (view.setPointerCapture) view.setPointerCapture(e.pointerId); } catch (err) {}
+    }
+  }, {passive: true});
+  addEventListener('pointerup', e => {
+    if (!sw || sw.id !== e.pointerId) return;
+    const dx = e.clientX - sw.x, dy = e.clientY - sw.y, dt = now() - sw.t;
+    clear();
+    if (dt > 900 || Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.3) return;
+    const i = TABS.indexOf(ui.tab), next = i + (dx < 0 ? 1 : -1);
+    if (next < 0 || next >= TABS.length) return;
+    swipeDir = dx < 0 ? 1 : -1;
+    swipeAt = now();
+    ui.tab = TABS[next];
+    ui.confirm = null;
+    render();
+  });
+  addEventListener('pointercancel', e => { if (sw && sw.id === e.pointerId) clear(); });
+  addEventListener('blur', clear);
+}
 document.addEventListener('click', e => {
+  if (now() - swipeAt < 350 && e.target.closest('#view')) return;
   const el = e.target.closest('[data-a]');
   if (el) return act(el, e.clientX, e.clientY);
   const cv = e.target.closest('canvas[data-map=stars]');
@@ -420,20 +1218,38 @@ function signals(t) {
 function backdrop() {
   const cv = $('#stars'), c = cv.getContext('2d'); cv.width = innerWidth; cv.height = innerHeight;
   let s = 42; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
-  for (let i = 0; i < 170; i++) { c.globalAlpha = 0.15 + r() * 0.6; c.fillStyle = r() < 0.15 ? '#9ec5ff' : '#fff'; c.fillRect(r() * cv.width, r() * cv.height, r() < 0.06 ? 2 : 1, 1); }
+  for (let i = 0; i < 170; i++) { c.globalAlpha = 0.15 + r() * 0.6; c.fillStyle = r() < 0.15 ? TC.star2 : TC.star1; c.fillRect(r() * cv.width, r() * cv.height, r() < 0.06 ? 2 : 1, 1); }
 }
 addEventListener('resize', backdrop);
 
 function welcomeBack(o) {
   if (!o) return;
-  const got = Object.entries(o.got).map(([k, v]) => `<p style="color:${RES[k].c}">+${fmt(v)} ${RES[k].n}</p>`).join('');
-  if (got) modal(`<h3>Welcome back, Director</h3><p>Away ${fmtT(o.away)}. Your crews worked ${fmtT(o.counted)} at ${Math.round(o.eff * 100)}%.</p>${got}`);
+  const got = Object.entries(o.got).map(([k, v]) => `<p style="color:${rCol(k)}">+${fmt(v)} ${RES[k].n}</p>`).join('');
+  const sk = o.skill && SKILL[o.skill.id] ? `<p style="color:var(--ok)">Skill trained: <b>${SKILL[o.skill.id].n} ${o.skill.lv}/${SKILL[o.skill.id].max}</b></p>` : '';
+  if (got || sk) modal(`<h3>Welcome back, Director</h3><p>Away ${fmtT(o.away)}. Your crews worked ${fmtT(o.counted)} at ${Math.round(o.eff * 100)}%.</p>${got}${sk}`);
 }
 
 let lastSave = 0, lastFact = now(), lastCloud = 0;
 function loop() {
   const t = now();
-  if (t - S.last > 60e3) welcomeBack(G.offline(t)); else G.tick(t);
+  if (t - S.last > 60e3) welcomeBack(G.offline(t));
+  else if (BETA_ON && gameSpeed > 1) {
+    const dtMs = Math.max(0, t - S.last), extra = dtMs * (gameSpeed - 1);
+    if (S.boost > S.last && S.boost < S.last + dtMs * gameSpeed) {
+      const mid = S.last + (S.boost - S.last) / gameSpeed;
+      G.tick(mid, gameSpeed); S.boost = 0; G.tick(t, gameSpeed);
+    } else {
+      G.tick(t, gameSpeed);
+      if (S.boost > t) S.boost = Math.max(t - 1, S.boost - extra);
+    }
+    const cd = G.payloadCd() * 1000;
+    if (t - S.pay < cd) S.pay = Math.max(t - cd, S.pay - extra);
+    if (S.mis) { S.mis.start -= extra; S.mis.end -= extra; }
+    if (S.voy) { S.voy.start -= extra; S.voy.end -= extra; }
+    if (S.training) { S.training.start -= extra; S.training.end -= extra; }
+    if (!sigKind) sigAt -= extra;
+    G.resolve(t); G.checkAch();
+  } else G.tick(t);
   signals(t); drain(); render();
   if (t - lastSave > 5000) { save(); lastSave = t; }
   if (t - lastCloud > 60e3 && !document.hidden) { lastCloud = t; Cloud.sync(); }
@@ -441,8 +1257,10 @@ function loop() {
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) window.gameSave(); else { Cloud.poll(); loop(); } });
 addEventListener('pagehide', save);
+applyTheme(curTheme, false);
 backdrop();
+initSwipe();
 welcomeBack(G.offline(now()));
-if (fresh) modal('<h3>STARFARER</h3><p>You run a young space agency. Start with one ground station. Finish with people living around other stars.</p><p>Tap <b>LAUNCH</b> to earn credits. Every 60 seconds it carries a heavy payload. Build facilities that earn while you are away, and follow the <b style="color:var(--acc)">NEXT</b> line at the top.</p>');
-drain(); render();
+if (fresh) modal('<h3>LAGRANGE IDLE</h3><p>You run a young space agency. Start with one ground station. Finish with people living around other stars.</p><p>Tap <b>LAUNCH</b> to earn credits. Every 60 seconds it carries a heavy payload. Build facilities that earn while you are away, and follow the <b style="color:var(--acc)">NEXT</b> line at the top.</p>');
+drain(); checkUpdate(); scheduleNotifs(); render();
 setInterval(loop, 250);

@@ -11,28 +11,78 @@ const ZONES = [
   {id:'sat',n:'Saturn system',req:'saturn'},{id:'ice',n:'Ice giants & beyond',req:'uranus'}
 ];
 const FAC = [
-  {id:'radio',z:'earth',n:'Ground Station',d:'Deep Space Network dishes sell telemetry time.',cost:{cr:15},g:1.13,out:{cr:1},pow:0,up:['Ka-band receivers','70 m dish','Arrayed antennas']},
-  {id:'solar',z:'earth',n:'Solar Farm',d:'Feeds the grid: boosts all production.',cost:{cr:120},g:1.14,out:{},pow:10,up:['Sun trackers','Multi-junction cells','Perovskite tandem']},
-  {id:'lab',z:'earth',n:'Research Lab',d:'Produces science for the tech tree.',cost:{cr:90},g:1.15,out:{sci:0.25},pow:-1,up:['Clean rooms','Supercomputer','AI co-investigator']},
-  {id:'factory',z:'earth',n:'Rocket Factory',d:'Builds launch vehicles for paying customers.',cost:{cr:600},g:1.14,out:{cr:9},pow:-2,up:['Friction stir welding','3D-printed engines','Reusable boosters']},
-  {id:'sats',z:'leo',n:'Satellite Constellation',d:'Internet and Earth imaging from orbit.',cost:{cr:5e3},g:1.14,out:{cr:60},pow:-1,up:['Laser crosslinks','Hyperspectral imagers','Phased arrays']},
-  {id:'orblab',z:'leo',n:'Microgravity Lab',d:'Experiments impossible on the ground.',cost:{cr:1.2e4},g:1.15,out:{sci:2.5},pow:-3,up:['Cold Atom Lab','Protein crystal bay','Automated racks']},
-  {id:'regolith',z:'moon',n:'Regolith Excavator',d:'Digs ilmenite and anorthite from the maria.',cost:{cr:2e4},g:1.14,out:{metal:2},pow:-4,up:['Molten regolith electrolysis','Autonomous haulers','Sintered roads']},
-  {id:'icedrill',z:'moon',n:'Polar Ice Drill',d:'Shackleton crater, permanently shadowed ice.',cost:{cr:3e4,metal:40},g:1.14,out:{ice:1},pow:-4,up:['Heated augers','Sublimation tents','Crater-rim beaming']},
-  {id:'fission',z:'moon',n:'Surface Fission Reactor',d:'Kilopower-class reactor. Works through lunar night.',cost:{cr:4e4,metal:150},g:1.16,out:{},pow:70,up:['Stirling converters','HALEU fuel','Brayton cycle']},
-  {id:'colony',z:'mars',n:'Martian Settlement',d:'A town in Jezero crater.',cost:{cr:8e5,metal:2e3,ice:800},g:1.16,out:{cr:2500,sci:18},pow:-12,up:['Lava tube housing','Local bricks','Self-governance']},
-  {id:'sabatier',z:'mars',n:'Sabatier Plant',d:'CO₂ plus hydrogen makes methane and water.',cost:{cr:5e5,metal:1500},g:1.15,out:{ice:14},pow:-8,up:['Nickel catalyst','MOXIE stacks','Cryo-cooler loop']},
-  {id:'marsmine',z:'mars',n:'Hematite Mine',d:'Iron oxide everywhere you look.',cost:{cr:9e5,ice:1200},g:1.15,out:{metal:25},pow:-8,up:['Carbonyl refining','Ore rail','Robot foremen']},
-  {id:'mirror',z:'sun',n:'Solar Collector Swarm',d:'Mirrors near Mercury. A first step to a Dyson swarm.',cost:{cr:2.5e7,metal:6e4},g:1.15,out:{},pow:600,up:['Thin-film reflectors','Self-replication','Power beaming']},
-  {id:'forge',z:'sun',n:'Mercury Foundry',d:'Sun-powered smelting of the densest crust around.',cost:{cr:4e7,metal:5e4},g:1.15,out:{metal:220},pow:-40,up:['Mass driver','Vacuum casting','Nanolattice']},
-  {id:'europa',z:'jup',n:'Europa Cryobot',d:'Melts through the ice shell toward the ocean.',cost:{cr:9e7,metal:2e5},g:1.16,out:{ice:160,sci:220},pow:-60,up:['Radioisotope heat','Tethered submersible','Ocean sonar']},
-  {id:'ganymede',z:'jup',n:'Ganymede Exchange',d:'Trade hub shielded by its own magnetic field.',cost:{cr:2e8,metal:3e5},g:1.16,out:{cr:9e4},pow:-50,up:['Tether catapult','Free port','Jovian bourse']},
-  {id:'titan',z:'sat',n:'Titan Refinery',d:'Lakes of liquid methane and ethane.',cost:{cr:8e8,metal:1e6,ice:5e5},g:1.16,out:{cr:3e5,ice:600},pow:-90,up:['Cryo pipelines','Aerial tankers','Polymer synthesis']},
-  {id:'scoop',z:'sat',n:'Atmosphere Skimmer',d:'Skims helium-3 from the gas giants.',cost:{cr:2e9,metal:2e6},g:1.17,out:{he3:0.6},pow:-120,up:['Magnetic nozzle intake','Isotope sieve','Balloon stations']},
-  {id:'darklab',z:'ice',n:'Heliopause Observatory',d:'Listens to interstellar space, like Voyager.',cost:{cr:1.5e10,metal:1e7},g:1.17,out:{sci:6e3},pow:-150,up:['Solar gravity lens','Kilometre baseline','Neutrino array']},
-  {id:'antifac',z:'ice',n:'Antimatter Factory',d:'The most expensive substance that exists.',cost:{cr:5e10,metal:3e7,he3:500},g:1.18,out:{am:0.05},pow:-900,up:['Penning trap banks','Laser cooling','Magnetic bottles']}
+  {id:'radio',z:'earth',n:'Ground Station',d:'Deep Space Network dishes sell telemetry time.',cost:{cr:15},g:1.13,out:{cr:1},pow:0,up:['Ka-band receivers','70 m dish','Arrayed antennas','Cryogenic LNAs','Optical ground relays']},
+  {id:'solar',z:'earth',n:'Solar Farm',d:'Feeds the grid: boosts all production.',cost:{cr:120},g:1.14,out:{},pow:10,up:['Sun trackers','Multi-junction cells','Perovskite tandem','Bifacial panels','Rectenna receiving field']},
+  {id:'lab',z:'earth',n:'Research Lab',d:'Produces science for the tech tree.',cost:{cr:90},g:1.15,out:{sci:0.25},pow:-1,up:['Clean rooms','Supercomputer','AI co-investigator','Centrifuge wing','Autonomous wet labs']},
+  {id:'factory',z:'earth',n:'Rocket Factory',d:'Builds launch vehicles for paying customers.',cost:{cr:600},g:1.14,out:{cr:9},pow:-2,up:['Friction stir welding','3D-printed engines','Reusable boosters','Automated fairing line','Vertical mega-bay']},
+  {id:'sats',z:'leo',n:'Satellite Constellation',d:'Internet and Earth imaging from orbit.',cost:{cr:5e3},g:1.14,out:{cr:60},pow:-1,up:['Laser crosslinks','Hyperspectral imagers','Phased arrays','Ion station-keeping','Edge-compute routers']},
+  {id:'orblab',z:'leo',n:'Microgravity Lab',d:'Experiments impossible on the ground.',cost:{cr:1.2e4},g:1.15,out:{sci:2.5},pow:-3,up:['Cold Atom Lab','Protein crystal bay','Automated racks','Optical fiber furnace','Bioprinting module']},
+  {id:'regolith',z:'moon',n:'Regolith Excavator',d:'Digs ilmenite and anorthite from the maria.',cost:{cr:2e4},g:1.14,out:{metal:2},pow:-4,up:['Molten regolith electrolysis','Autonomous haulers','Sintered roads','Bucket-drum rovers','Electrostatic separators']},
+  {id:'icedrill',z:'moon',n:'Polar Ice Drill',d:'Shackleton crater, permanently shadowed ice.',cost:{cr:3e4,metal:40},g:1.14,out:{ice:1},pow:-4,up:['Heated augers','Sublimation tents','Crater-rim beaming','Microwave corers','Cryo-tanker pipelines']},
+  {id:'fission',z:'moon',n:'Surface Fission Reactor',d:'Kilopower-class reactor. Works through lunar night.',cost:{cr:4e4,metal:150},g:1.16,out:{},pow:70,up:['Stirling converters','HALEU fuel','Brayton cycle','Heat-pipe radiators','Molten-salt core']},
+  {id:'colony',z:'mars',n:'Martian Settlement',d:'A town in Jezero crater.',cost:{cr:8e5,metal:2e3,ice:800},g:1.16,out:{cr:2500,sci:18},pow:-12,up:['Lava tube housing','Local bricks','Self-governance','Hydroponic domes','Subsurface metro']},
+  {id:'sabatier',z:'mars',n:'Sabatier Plant',d:'CO₂ plus hydrogen makes methane and water.',cost:{cr:5e5,metal:1500},g:1.15,out:{ice:14},pow:-8,up:['Nickel catalyst','MOXIE stacks','Cryo-cooler loop','Solid-oxide stacks','Perchlorate scrubbers']},
+  {id:'marsmine',z:'mars',n:'Hematite Mine',d:'Iron oxide everywhere you look.',cost:{cr:9e5,ice:1200},g:1.15,out:{metal:25},pow:-8,up:['Carbonyl refining','Ore rail','Robot foremen','Plasma arc smelters','Deep-shaft boreheads']},
+  {id:'mirror',z:'sun',n:'Solar Collector Swarm',d:'Mirrors near Mercury. A first step to a Dyson swarm.',cost:{cr:2.5e7,metal:6e4},g:1.15,out:{},pow:600,up:['Thin-film reflectors','Self-replication','Power beaming','Statite hovering','Phase-locked swarm']},
+  {id:'forge',z:'sun',n:'Mercury Foundry',d:'Sun-powered smelting of the densest crust around.',cost:{cr:4e7,metal:5e4},g:1.15,out:{metal:220},pow:-40,up:['Mass driver','Vacuum casting','Nanolattice','Solar crucibles','Electromagnetic rollers']},
+  {id:'europa',z:'jup',n:'Europa Cryobot',d:'Melts through the ice shell toward the ocean.',cost:{cr:9e7,metal:2e5},g:1.16,out:{ice:160,sci:220},pow:-60,up:['Radioisotope heat','Tethered submersible','Ocean sonar','Acoustic ice-link','Hydrothermal vent probes']},
+  {id:'ganymede',z:'jup',n:'Ganymede Exchange',d:'Trade hub shielded by its own magnetic field.',cost:{cr:2e8,metal:3e5},g:1.16,out:{cr:9e4},pow:-50,up:['Tether catapult','Free port','Jovian bourse','Customs clearinghouse','Orbital drydock']},
+  {id:'titan',z:'sat',n:'Titan Refinery',d:'Lakes of liquid methane and ethane.',cost:{cr:8e8,metal:1e6,ice:5e5},g:1.16,out:{cr:3e5,ice:600},pow:-90,up:['Cryo pipelines','Aerial tankers','Polymer synthesis','Hydrocarbon crackers','Sub-zero LNG fleet']},
+  {id:'scoop',z:'sat',n:'Atmosphere Skimmer',d:'Skims helium-3 from the gas giants.',cost:{cr:2e9,metal:2e6},g:1.17,out:{he3:0.6},pow:-120,up:['Magnetic nozzle intake','Isotope sieve','Balloon stations','Superconducting intakes','Ram-scoop tankers']},
+  {id:'darklab',z:'ice',n:'Heliopause Observatory',d:'Listens to interstellar space, like Voyager.',cost:{cr:1.5e10,metal:1e7},g:1.17,out:{sci:6e3},pow:-150,up:['Solar gravity lens','Kilometre baseline','Neutrino array','Cryo-bolometer array','VLBI interferometry']},
+  {id:'antifac',z:'ice',n:'Antimatter Factory',d:'The most expensive substance that exists.',cost:{cr:5e10,metal:3e7,he3:500},g:1.18,out:{am:0.05},pow:-900,up:['Penning trap banks','Laser cooling','Magnetic bottles','Positron accumulators','Anti-hydrogen lattice']}
 ];
 const MILES = [10,25,50,100,150,200,300,400];
+
+/* Pre-interstellar Base upgrades: one-time per-era purchases unlocked by destinations, facilities, drones or bases.
+   All unlock between Earth and Heliopause (before interstellar voyages). Costs are fixed (not scaled by PACE). */
+const BASEUP = [
+  // Earth
+  {id:'b_e1',cat:'Ops',n:'Flight telemetry center',d:'Sells live tracking feeds from every launch.',req:{fac:['radio',5]},cost:{cr:1.5e3},eff:{cr:.20}},
+  {id:'b_e4',cat:'Ops',n:'Night-watch console',d:'Ground crews log steady shifts overnight.',req:{done:'karman'},cost:{cr:6e3},eff:{cap:2,off:.05}},
+  {id:'b_e2',cat:'Industry',n:'Standardized fasteners',d:'Common tooling cuts part waste across every build.',req:{fac:['factory',2]},cost:{cr:1.2e4},eff:{cheap:.05}},
+  {id:'b_e3',cat:'Grid',n:'Substation inverters',d:'Cleaner conversion lowers line loss across the base.',req:{fac:['solar',5]},cost:{cr:1.8e4},eff:{power:.25}},
+  // Low Earth Orbit
+  {id:'b_l1',cat:'Launch',n:'Pre-packed fairings',d:'Ready capsules cut turnaround between heavy launches.',req:{done:'leo'},cost:{cr:3.5e4},eff:{paycd:.10}},
+  {id:'b_l2',cat:'Science',n:'University fellowships',d:'Visiting researchers boost every Earth and orbital lab.',req:{done:'leo',fac:['lab',10]},cost:{cr:5e4},eff:{sci:.25}},
+  {id:'b_l3',cat:'Ops',n:'Radio-astronomy sweep',d:'Orbital receivers spot richer anomalies and solar flares.',req:{done:'leo',fac:['sats',5]},cost:{cr:8e4},eff:{sig:.35}},
+  {id:'b_l4',cat:'Industry',n:'Orbital scaffolding',d:'Reusable trusses cut station and flagship upgrade costs.',req:{done:'leo',st:1},cost:{cr:1.2e5},eff:{modc:.08}},
+  // The Moon
+  {id:'b_m1',cat:'Industry',n:'Lunar ore conveyors',d:'Shared tracks keep regolith smelters fed continuously.',req:{done:'moon',fac:['regolith',5]},cost:{cr:8e5,metal:1.2e3},eff:{metal:.30}},
+  {id:'b_m2',cat:'Industry',n:'Insulated cryo-depots',d:'Multi-layer foil prevents lunar water ice boil-off.',req:{done:'moon',fac:['icedrill',5]},cost:{cr:1.2e6,ice:600},eff:{ice:.30}},
+  {id:'b_m4',cat:'Ops',n:'Modular crew quarters',d:'Expanded habitats open room for another specialist.',req:{done:'moon'},cost:{cr:1.5e6,metal:1.8e3},eff:{slots:1,crewx:.15}},
+  {id:'b_m3',cat:'Grid',n:'Superconducting bus',d:'Permanently shadowed cables link lunar reactors cleanly.',req:{done:'moon',fac:['fission',2]},cost:{cr:1.8e6,metal:2.5e3},eff:{power:.30}},
+  // Near-Earth Asteroids
+  {id:'b_n1',cat:'Mining',n:'Reinforced drill bits',d:'Sintered carbide heads chew through rocky S-type ore.',req:{done:'neo',drones:1},cost:{cr:6e5,metal:1.2e3},eff:{mine:.50}},
+  {id:'b_n2',cat:'Mining',n:'Survey transponder beacons',d:'Mapped anchor points fit more drones on every asteroid.',req:{done:'neo',drones:10},cost:{cr:8e6,metal:1.2e4},eff:{dslot:.25}},
+  {id:'b_n3',cat:'Ops',n:'Deep-space telemetry pods',d:'Live course trims and extra return canisters on missions.',req:{done:'neo'},cost:{cr:1.2e7,metal:1.5e4},eff:{rew:.20,speed:.10}},
+  {id:'b_n4',cat:'Launch',n:'Quick-turnaround gantries',d:'Automated propellant arms cycle heavy payloads faster.',req:{done:'neo'},cost:{cr:2e7,metal:2e4},eff:{paycd:.10}},
+  // Mars
+  {id:'b_ma2',cat:'Mining',n:'Autonomous ore haulers',d:'Dedicated tugs shuttle ore so drills never pause.',req:{done:'mars',drones:25},cost:{cr:2.5e8,metal:6e5,ice:3e5},eff:{mine:.60}},
+  {id:'b_ma3',cat:'Ops',n:'Closed-loop greenhouses',d:'Fresh food sharpens teams and lowers training costs.',req:{done:'mars'},cost:{cr:3.5e8,ice:6e5},eff:{trainc:.15,crewx:.20}},
+  {id:'b_ma1',cat:'Ops',n:'Martian transit hub',d:'Two inhabited worlds trade parts, data and propellant.',req:{done:'mars',fac:['colony',5]},cost:{cr:4e8,metal:8e5,ice:4e5},eff:{all:.20}},
+  {id:'b_ma4',cat:'Industry',n:'Laser-sintered docks',d:'In-situ fabrication slashes hardware prices system-wide.',req:{done:'mars'},cost:{cr:6e8,metal:1.2e6},eff:{cheap:.05,modc:.08}},
+  // Main Asteroid Belt
+  {id:'b_b1',cat:'Mining',n:'Laser ablation cutters',d:'High-power beams slice dense nickel-iron asteroids.',req:{done:'belt',drones:50},cost:{cr:1.2e10,metal:2e7},eff:{mine:.75}},
+  {id:'b_b3',cat:'Ops',n:'Zero-lag relay mesh',d:'Buffered local dispatchers keep operations running overnight.',req:{done:'belt'},cost:{cr:1.8e10,metal:2.5e7},eff:{cap:4,off:.05}},
+  {id:'b_b2',cat:'Mining',n:'Tethered docking rings',d:'Spin-stabilized rings add safe berths on every rock.',req:{done:'belt',drones:60},cost:{cr:2.5e10,metal:4e7,ice:1.5e7},eff:{dslot:.25}},
+  {id:'b_b4',cat:'Industry',n:'Belt consortium charter',d:'Bulk asteroid metals flood inner-system markets.',req:{done:'belt'},cost:{cr:3.5e10,metal:5e7,ice:2.5e7},eff:{cr:.35,metal:.35}},
+  // Mercury & Sun
+  {id:'b_me1',cat:'Grid',n:'Phase-locked microwave grid',d:'Inner-system collectors beam power across the ecliptic.',req:{done:'mercury',fac:['mirror',5]},cost:{cr:3e11,metal:5e8},eff:{power:.45}},
+  {id:'b_me2',cat:'Industry',n:'Refractory smelting',d:'Ultra-hot solar kilns yield aerospace-grade alloys.',req:{done:'mercury',fac:['forge',5]},cost:{cr:5e11,metal:8e8},eff:{metal:.45,sci:.25}},
+  {id:'b_me3',cat:'Ops',n:'Heliospheric beacon',d:'Stronger relays capture richer deep-space events.',req:{done:'mercury'},cost:{cr:6e11,metal:7e8},eff:{sig:.50,rew:.25}},
+  // Jupiter
+  {id:'b_j1',cat:'Grid',n:'Magnetospheric harvesters',d:'Electrodynamic tethers tap Jupiter’s magnetic field.',req:{done:'jupiter'},cost:{cr:1.2e13,metal:1.8e10},eff:{power:.50,all:.25}},
+  {id:'b_j2',cat:'Science',n:'Deep-ice core labs',d:'Subsurface ocean samples unlock new cryochemistry.',req:{done:'jupiter',fac:['europa',5]},cost:{cr:1.8e13,ice:2.5e10},eff:{sci:.45,ice:.45}},
+  {id:'b_j3',cat:'Mining',n:'Trojan swarm controllers',d:'Coordinated fleets harvest Jovian trojans nonstop.',req:{done:'jupiter',drones:100},cost:{cr:2.5e13,metal:3.5e10},eff:{mine:1}},
+  // Saturn → Heliopause
+  {id:'b_s1',cat:'Industry',n:'Cryo-isotope fractionators',d:'Multi-stage chillers strip far more He-3 from intake.',req:{done:'saturn',fac:['scoop',3]},cost:{cr:2e14,metal:3e11},eff:{he3:.50,ice:.35}},
+  {id:'b_s2',cat:'Mining',n:'Ring-mining barges',d:'Heavy tenders add extra moorings and boost every rig.',req:{done:'saturn',drones:150},cost:{cr:3.5e14,metal:5e11},eff:{dslot:.25,mine:.75}},
+  {id:'b_u1',cat:'Grid',n:'Cryogenic relay grid',d:'Ambient 60 K space runs superconductors effortlessly.',req:{done:'uranus'},cost:{cr:2e15,metal:2.5e12,he3:2e7},eff:{power:.60,he3:.40}},
+  {id:'b_np1',cat:'Science',n:'Magnetic containment vaults',d:'Dual-trap storage slashes antimatter annihilation loss.',req:{done:'neptune',fac:['antifac',3]},cost:{cr:1.2e16,metal:1.5e13,he3:1.5e8},eff:{am:.60,sci:.45}},
+  {id:'b_p1',cat:'Ops',n:'Kuiper relay ring',d:'An outer-system halo links every base before the stars.',req:{done:'pluto'},cost:{cr:4e16,metal:5e13,he3:5e8},eff:{speed:.15,all:.30}},
+  {id:'b_h1',cat:'Ops',n:'Solar-system unification',d:'Every world from Mercury to Pluto rallies behind the Ark.',req:{done:'helio'},cost:{cr:1.8e17,metal:2e14,he3:2e9},eff:{all:.50,slots:1}}
+];
 
 /* Destinations. au = mean distance from Sun (planets) · real = typical one-way flight · t = game seconds */
 const MISSIONS = [
@@ -121,15 +171,57 @@ const ROCKS = [
 ];
 const DRONE = {cost:{cr:4e4,metal:60},g:1.09};
 
-/* Tech tree: six branches, six tiers */
-const TIERC = [15,250,4e3,8e4,3e6,8e7];
+/* Tech tree: six branches, six tiers — [name, desc, effects, unlockReq] */
+const TIERC = [300,2e4,3e6,1e9,5e11,2e14];
 const BRANCHES = [
-  {id:'p',n:'Propulsion',t:[['RL10 cryogenics','Unlocks hydrolox engine',{}],['Electric propulsion','Unlocks ion drive',{speed:.05}],['Fission rockets','Unlocks nuclear thermal',{speed:.05}],['Magnetoplasma','Unlocks VASIMR',{speed:.05}],['Inertial fusion','Unlocks fusion drive',{speed:.05}],['Matter–antimatter','Unlocks antimatter drive',{speed:.1}]]},
-  {id:'i',n:'Industry',t:[['Lean manufacturing','+25% credits',{cr:.25}],['Robotics','+30% metals',{metal:.3}],['Additive manufacturing','Facilities and drones 8% cheaper',{cheap:.08}],['Swarm mining','+50% mining',{mine:.5}],['Molecular assembly','+100% metals',{metal:1}],['Von Neumann probes','+100% everything',{all:1}]]},
-  {id:'l',n:'Life support',t:[['Water recovery','+25% water ice',{ice:.25}],['Space farming','+1 crew berth',{slots:1}],['Radiation shielding','+10% everything',{all:.1}],['Closed ecosystem','+75% water ice',{ice:.75}],['Cryosleep','Voyages 25% faster',{voyage:.25}],['Longevity','+2 crew berths, crew 30% stronger',{slots:2,crewx:.3}]]},
-  {id:'c',n:'Computing',t:[['Flight software','+1 to manual launch yield',{tap:1}],['Autonomy','Offline output +15%',{off:.15}],['Deep learning','+40% science',{sci:.4}],['Autonomous fleet','Offline output +20%',{off:.2}],['Quantum computing','+100% science',{sci:1}],['Superintelligent ops','Offline output +15%',{off:.15,all:.25}]]},
-  {id:'e',n:'Energy',t:[['Better batteries','+10% grid energy',{power:.1}],['GaAs photovoltaics','+20% grid energy',{power:.2}],['Compact reactors','+25% grid energy',{power:.25}],['Helium-3 handling','+50% helium-3',{he3:.5}],['Aneutronic fusion','+40% grid energy, +50% helium-3',{power:.4,he3:.5}],['Zero-point theory','+100% antimatter',{am:1}]]},
-  {id:'x',n:'Exploration',t:[['Telemetry','+25% science',{sci:.25}],['Gravity assists','Missions 10% faster',{speed:.1}],['Sample return','+25% mining',{mine:.25}],['Aerocapture','Missions 10% faster',{speed:.1}],['Exoplanet imaging','Colony bonuses +25%',{colx:.25}],['First contact protocols','Colony bonuses +50%',{colx:.5}]]}
+  {id:'p',n:'Propulsion',t:[
+    ['RL10 cryogenics','Unlocks the hydrolox upper-stage engine',{speed:.05},'moon'],
+    ['Electric propulsion','Unlocks the gridded xenon ion drive',{speed:.08},'mars'],
+    ['Fission rockets','Unlocks the nuclear thermal drive',{speed:.10},'mercury'],
+    ['Magnetoplasma','Unlocks the VASIMR plasma drive',{speed:.12},'saturn'],
+    ['Inertial fusion','Unlocks the fusion drive for the Oort cloud and stars',{voyage:.15},'helio'],
+    ['Matter–antimatter','Unlocks the antimatter drive for distant stars',{voyage:.25},'oort']
+  ]},
+  {id:'i',n:'Industry',t:[
+    ['Lean manufacturing','Streamlined launchpads and ground operations',{cr:.25}],
+    ['Lunar robotics','Autonomous regolith smelters and haulers',{metal:.35},'moon'],
+    ['Swarm mining','Coordinated prospectors across unlocked asteroids',{mine:.40},'neo'],
+    ['Orbital 3D printing','In-space fabrication cuts construction costs',{cheap:.10,metal:.35},'belt'],
+    ['Molecular assembly','Precision refineries across the outer system',{metal:.75,cheap:.08},'jupiter'],
+    ['Von Neumann probes','Self-replicating factories scale every supply line',{all:1},'uranus']
+  ]},
+  {id:'l',n:'Life support',t:[
+    ['Crew training','Long-duration conditioning sharpens astronaut teams',{crewx:.15,cr:.15},'leo'],
+    ['Space farming','Hydroponic bays expand onboard crew quarters',{slots:1},'leo'],
+    ['Water recovery','Closed-loop recycling cuts lunar and planetary ice loss',{ice:.35},'moon'],
+    ['Radiation shielding','Regolith-lined habitats safeguard deep-space colonies',{ice:.50,all:.15},'mars'],
+    ['Cryosleep','Required for the Ark’s cryo bay',{voyage:.25},'helio'],
+    ['Longevity','Extended lifespans for multi-generation crews',{slots:2,crewx:.30},'helio']
+  ]},
+  {id:'c',n:'Computing',t:[
+    ['Flight software','Tighter guidance improves manual launches and payloads',{tap:1}],
+    ['Orbital autonomy','Crews work more efficiently while you are away',{off:.15},'leo'],
+    ['Deep learning','Automated data analysis accelerates every lab',{sci:.40},'moon'],
+    ['Autonomous fleet','Delay-tolerant AI handles interplanetary light lag',{off:.20},'mars'],
+    ['Quantum computing','Exascale simulation across the Jovian network',{sci:1},'jupiter'],
+    ['Superintelligent ops','Full-efficiency automation while you are away',{off:.15,all:.25},'saturn']
+  ]},
+  {id:'e',n:'Energy',t:[
+    ['Better batteries','Higher storage density strengthens the power grid',{power:.15}],
+    ['GaAs photovoltaics','High-efficiency solar arrays built for orbit',{power:.25},'leo'],
+    ['Compact reactors','Modular fission cores keep running through lunar night',{power:.30},'moon'],
+    ['Beamed power','Microwave relays distribute inner-system solar energy',{power:.45,cr:.25},'mercury'],
+    ['Helium-3 extraction','Magnetic scoops and isotope sieves for gas-giant skimming',{he3:.60,power:.35},'saturn'],
+    ['Antimatter containment','Penning traps and magnetic bottles boost antimatter yield',{am:1,he3:.50},'uranus']
+  ]},
+  {id:'x',n:'Exploration',t:[
+    ['Deep-space telemetry','High-gain antennas return richer mission data',{sci:.25}],
+    ['Gravity assists','Slingshot trajectories trim interplanetary flight times',{speed:.10},'moon'],
+    ['Sample return','Spectroscopy targets the richest asteroid veins',{mine:.30,sci:.20},'neo'],
+    ['Aerocapture','Atmospheric braking cuts fuel needs and transit time',{speed:.15},'mars'],
+    ['Exoplanet imaging','Solar-gravity lenses scout promising colony worlds',{colx:.25,sci:.50},'helio'],
+    ['First contact protocols','Interstellar trade and shared science across colonies',{colx:.50,all:.25},'col']
+  ]}
 ];
 
 const ROLES = [
@@ -158,6 +250,61 @@ const PERKS = [
   {id:'fast',n:'Known trajectories',d:'Missions 10% faster per level',c:5,g:2.2,max:5},
   {id:'vet',n:'Astronaut corps',d:'Keep your crew when starting a new era',c:8,g:1,max:1},
   {id:'mind',n:'Institutional memory',d:'Keep propulsion tech and engines up to nuclear',c:15,g:1,max:1}
+];
+
+/* Permanent skill tree: survives Legacy resets. One skill trains at a time in real time.
+   Each discipline has 1 root + 3 diverging paths (T2 → T3 → T4). Tier 4 nodes (doc:1) are
+   exclusive Doctrines: only 1 may be active per discipline at a time (ranks are kept forever).
+   t = rank-1 seconds, g = duration multiplier per rank, lp = one-time Legacy unlock (0 = time only). */
+const SKILL_BRANCHES = [
+  {id:'ops',n:'Operations',lanes:['Launch','Economy','Autonomy'],nodes:[
+    {id:'o1',l:-1,n:'Logistics',d:'Streamlines contracts and ground operations across every launchpad.',max:5,t:180,g:2,lp:0,req:[],eff:{cr:.10}},
+    {id:'o6',l:0,n:'Pad Turnaround',d:'Faster fueling cuts payload recharge and boosts manual launches.',max:5,t:900,g:2,lp:0,req:[['o1',2]],eff:{paycd:.06,tap:1}},
+    {id:'o3',l:1,n:'Bulk Procurement',d:'Standardized parts lower facility and drone construction prices.',max:5,t:900,g:2,lp:0,req:[['o1',2]],eff:{cheap:.02,cr:.08}},
+    {id:'o2',l:2,n:'Shift Continuity',d:'Keeps stations productive and stores more progress while you are away.',max:5,t:900,g:2,lp:0,req:[['o1',2]],eff:{off:.05,cap:1}},
+    {id:'o7',l:0,n:'Signal Relay',d:'Deep-space arrays amplify incoming signals and extend solar flares.',max:5,t:3600,g:2,lp:0,req:[['o6',3]],eff:{sig:.25,cr:.15}},
+    {id:'o4',l:1,n:'Orbital Commerce',d:'Cross-system trade routes lift credits and overall agency output.',max:5,t:3600,g:2,lp:6,req:[['o3',3]],eff:{cr:.25,all:.06}},
+    {id:'o9',l:2,n:'Lights-Out Ops',d:'Automated crews sustain long stretches away from mission control.',max:5,t:3600,g:2,lp:6,req:[['o2',3]],eff:{cap:2,off:.05}},
+    {id:'o8',l:0,doc:1,n:'Mass-Driver Mandate',d:'Continuous automated launches and rapid heavy payloads for active or burst play.',max:3,t:10800,g:2,lp:16,req:[['o7',3]],eff:{autox:2,paycd:.10,tap:2}},
+    {id:'o5',l:1,doc:1,n:'Grand Directive',d:'Maximizes total economic scale and global output across every facility.',max:3,t:10800,g:2,lp:20,req:[['o4',3]],eff:{all:.28,cr:.40}},
+    {id:'o10',l:2,doc:1,n:'Deep-Sleep Autonomy',d:'Massive offline storage paired with resilient grid and baseline output.',max:3,t:10800,g:2,lp:18,req:[['o9',3]],eff:{cap:8,all:.15,power:.25}}
+  ]},
+  {id:'cmd',n:'Command',lanes:['Recruiting','Corps','Legacy'],nodes:[
+    {id:'k1',l:-1,n:'Cadet Academy',d:'Expands the applicant pool, slowing crew hiring cost growth permanently.',max:5,t:180,g:2,lp:0,req:[],eff:{recg:.08}},
+    {id:'k6',l:0,n:'Talent Scouting',d:'Global outreach raises the odds of recruiting Veteran, Elite and Legend crew.',max:5,t:900,g:2,lp:0,req:[['k1',2]],eff:{rare:.18,cr:.06}},
+    {id:'k2',l:1,n:'Crew Mentorship',d:'Veteran coaching increases every assigned astronaut’s passive bonus.',max:5,t:900,g:2,lp:0,req:[['k1',2]],eff:{crewx:.14}},
+    {id:'k9',l:2,n:'Mission Chronicle',d:'Careful records turn missions into richer rewards and stronger Legacy.',max:5,t:900,g:2,lp:0,req:[['k1',2]],eff:{lpx:.08,rew:.08}},
+    {id:'k7',l:0,n:'Global Intake',d:'International selection drives hiring cost growth down even further.',max:5,t:3600,g:2,lp:0,req:[['k6',3]],eff:{recg:.04,rare:.22}},
+    {id:'k3',l:1,n:'Simulation Drills',d:'Digital simulators slash the science needed to level up astronauts.',max:5,t:3600,g:2,lp:6,req:[['k2',3]],eff:{trainc:.12,crewx:.10}},
+    {id:'k10',l:2,n:'Era Continuity',d:'Carries institutional prestige forward for larger Legacy returns.',max:5,t:3600,g:2,lp:8,req:[['k9',3]],eff:{lpx:.12,all:.08}},
+    {id:'k8',l:0,doc:1,n:'Vanguard Charter',d:'Expands the roster with extra permanent berths and elite recruitment odds.',max:3,t:10800,g:2,lp:16,req:[['k7',3]],eff:{slots:2,rare:.40,crewx:.15}},
+    {id:'k4',l:1,doc:1,n:'Command Quarters',d:'Supercharges every astronaut’s personal bonus alongside extra leadership room.',max:3,t:10800,g:2,lp:20,req:[['k3',3]],eff:{crewx:.45,slots:1}},
+    {id:'k5',l:2,doc:1,n:'Historical Archives',d:'Built for prestige runs: multiplies Legacy earned when starting a new era.',max:3,t:10800,g:2,lp:22,req:[['k10',3]],eff:{lpx:.35,all:.15}}
+  ]},
+  {id:'eng',n:'Engineering',lanes:['Extraction','Infra','Flight'],nodes:[
+    {id:'e1',l:-1,n:'Grid Engineering',d:'Higher-efficiency power distribution lifts the entire energy grid.',max:5,t:180,g:2,lp:0,req:[],eff:{power:.12}},
+    {id:'e2',l:0,n:'Prospecting',d:'Targeted ore surveys lift metal refining and asteroid drone yields.',max:5,t:900,g:2,lp:0,req:[['e1',2]],eff:{metal:.15,mine:.15}},
+    {id:'e8',l:1,n:'Modular Hulls',d:'Shared structural frames lower flagship system and planetary base costs.',max:5,t:900,g:2,lp:0,req:[['e1',2]],eff:{modc:.06,power:.15}},
+    {id:'e3',l:2,n:'Cryo Handling',d:'Zero-boiloff tanks preserve water ice and shorten mission flight times.',max:5,t:900,g:2,lp:0,req:[['e1',2]],eff:{ice:.12,speed:.06}},
+    {id:'e6',l:0,n:'Deep-Core Rigs',d:'Heavy drills harvest richer veins of metals, ice and asteroid ore.',max:5,t:3600,g:2,lp:0,req:[['e2',3]],eff:{mine:.25,metal:.20,ice:.20}},
+    {id:'e9',l:1,n:'Base Networks',d:'Interlinked outposts amplify every planetary base module’s bonus.',max:5,t:3600,g:2,lp:7,req:[['e8',3]],eff:{stx:.15,modc:.04}},
+    {id:'e4',l:2,n:'Astrodynamics',d:'Optimal transfer windows speed missions and boost arrival payloads.',max:5,t:3600,g:2,lp:7,req:[['e3',3]],eff:{speed:.10,rew:.12}},
+    {id:'e7',l:0,doc:1,n:'Belt Conglomerate',d:'Turns asteroid fleets, mines and ice rigs into an industrial powerhouse.',max:3,t:10800,g:2,lp:16,req:[['e6',3]],eff:{mine:.60,metal:.40,ice:.40}},
+    {id:'e10',l:1,doc:1,n:'Dyson Architecture',d:'Doubles down on mega-scale energy grids and planetary base bonuses.',max:3,t:10800,g:2,lp:20,req:[['e9',3]],eff:{power:1,stx:.30}},
+    {id:'e5',l:2,doc:1,n:'Starship Doctrine',d:'Accelerates missions, Ark voyages and the bonuses of settled star colonies.',max:3,t:10800,g:2,lp:20,req:[['e4',3]],eff:{voyage:.40,colx:.25,speed:.15}}
+  ]},
+  {id:'sci',n:'Science',lanes:['Academy','Research','Exotic'],nodes:[
+    {id:'s1',l:-1,n:'Scientific Method',d:'Disciplined study accelerates all skill training and laboratory output.',max:5,t:180,g:2,lp:0,req:[],eff:{skillspd:.08,sci:.08}},
+    {id:'s6',l:0,n:'Curriculum Design',d:'Structured training modules permanently cut future skill durations.',max:5,t:900,g:2,lp:0,req:[['s1',2]],eff:{skillspd:.10}},
+    {id:'s2',l:1,n:'Research Grants',d:'Long-term endowments permanently amplify every laboratory.',max:5,t:900,g:2,lp:0,req:[['s1',2]],eff:{sci:.18}},
+    {id:'s10',l:2,n:'Cryo Spectroscopy',d:'Precision instruments boost outer-system ice, science and signals.',max:5,t:900,g:2,lp:0,req:[['s1',2]],eff:{ice:.15,sci:.10,sig:.10}},
+    {id:'s7',l:0,n:'Neural Pedagogy',d:'Rapid knowledge transfer pushes skill training speed much higher.',max:5,t:3600,g:2,lp:0,req:[['s6',3]],eff:{skillspd:.15,sci:.12}},
+    {id:'s3',l:1,n:'Telemetry Ops',d:'Sharper probes stream far more science from labs and missions.',max:5,t:3600,g:2,lp:6,req:[['s2',3]],eff:{sci:.30,rew:.10}},
+    {id:'s4',l:2,n:'Plasma Physics',d:'Magnetic confinement boosts helium-3 skimming, power and science.',max:5,t:3600,g:2,lp:8,req:[['s10',3]],eff:{he3:.25,power:.15,sci:.15}},
+    {id:'s8',l:0,doc:1,n:'Accelerated Mind',d:'Fast-track the entire skill tree with huge training speed gains.',max:3,t:10800,g:2,lp:16,req:[['s7',3]],eff:{skillspd:.35,all:.12}},
+    {id:'s9',l:1,doc:1,n:'Grand Observatory',d:'Floods the Lab with science and strengthens interstellar colonies.',max:3,t:10800,g:2,lp:20,req:[['s3',3]],eff:{sci:.80,colx:.20}},
+    {id:'s5',l:2,doc:1,n:'High-Energy Synthesis',d:'Mastery of antimatter traps, helium-3 yield and reactor output.',max:3,t:10800,g:2,lp:24,req:[['s4',3]],eff:{am:.60,he3:.45,power:.30}}
+  ]}
 ];
 
 const FACTS = [
