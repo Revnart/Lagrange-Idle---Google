@@ -1,11 +1,27 @@
-<div align="center">
+# Starfarer Idle
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Android idle game, playable offline. Game code is HTML/JS in `src/`, hosted in a WebView (`android/`).
 
-  <h1>Built with AI Studio</h2>
+- Play in a browser: open `dist/index.html`
+- Build APK: `sh tools/build_apk.sh`
+- Balance: edit `src/content.js`, check with `node tools/sim.js` (or `node tools/sim.js casual`)
+- Regenerate star data: `python3 tools/gen_data.py <folder with hyg.csv.gz and oec/>`
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+Keep `android/release.keystore` private and backed up: updates must be signed with the same key,
+otherwise Android makes you uninstall first (losing the save). Password: `starfarer` (change before publishing).
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## Google cloud save (one-time setup, free)
 
-</div>
+1. At console.cloud.google.com create a project.
+2. APIs & Services > Library: enable **Google Drive API**.
+3. Google Auth Platform: set app name and your email, audience **External**.
+   Under Audience, **publish the app** ("In production"). In "Testing", sign-ins expire after 7 days.
+4. Clients > Create client > **TVs and Limited Input devices**.
+5. Put the Client ID and Client secret into `src/config.js` and rebuild, or paste them in the app under HQ > Settings.
+
+The game asks only for your email and its own hidden app folder on Drive; it cannot see other files.
+
+Before Google Play: build an .aab with current Android tools (target the API level Play requires),
+use your own upload key, check the name is free. Do not use NASA logos or imply endorsement.
+
+Data: HYG Database v4.1 (CC BY-SA 4.0), Open Exoplanet Catalogue (MIT). Fonts: IBM Plex Sans (OFL).

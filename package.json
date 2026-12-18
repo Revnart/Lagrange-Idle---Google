@@ -1,0 +1,15 @@
+{
+  "name": "starfarer-idle",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Offline space agency idle game. Build facilities, launch missions across the solar system, and colonize nearby stars.",
+  "scripts": {
+    "dev": "node tools/build_web.js && node server.js",
+    "build": "node tools/build_web.js",
+    "start": "node server.js",
+    "lint": "node --check server.js && node --check tools/build_web.js && node tools/build_web.js --check"
+  },
+  "dependencies": {
+    "express": "^5.3.0"
+  }
+}

@@ -1,0 +1,77 @@
+// Inlines fonts, CSS, and JS into one offline HTML file: dist/index.html
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const ROOT = path.resolve(__dirname, '..');
+const SRC = path.join(ROOT, 'src');
+const DIST = path.join(ROOT, 'dist');
+
+const FONTS = [
+  ['Plex', 'ibm-plex-sans', [400, 600]],
+  ['PlexCond', 'ibm-plex-sans-condensed', [600]],
+];
+const SUBSETS = [
+  ['latin', 'U+0000-00FF,U+2000-206F,U+2212'],
+  ['latin-ext', 'U+0100-02FF,U+1E00-1EFF'],
+];
+const SCRIPTS = [
+  'config.js',
+  'data.js',
+  'content.js',
+  'engine.js',
+  'guide.js',
+  'cloud.js',
+  'ui.js',
+];
+
+function loadBundleJs() {
+  const parts = SCRIPTS.map((file) => {
+    const code = fs.readFileSync(path.join(SRC, file), 'utf8');
+    new vm.Script(code, { filename: path.join('src', file) });
+    return code;
+  });
+  const js = parts.join('\n');
+  if (js.includes('</script')) {
+    throw new Error('Inline script contains forbidden </script tag');
+  }
+  new vm.Script(js, { filename: 'dist/bundle.js' });
+  return js;
+}
+
+function build() {
+  let faces = '';
+  for (const [fam, file, weights] of FONTS) {
+    for (const [sub, rng] of SUBSETS) {
+      for (const w of weights) {
+        const fontPath = path.join(SRC, 'fonts', `${file}-${sub}-${w}-normal.woff2`);
+        const b64 = fs.readFileSync(fontPath).toString('base64');
+        faces += `@font-face{font-family:'${fam}';font-weight:${w};font-display:swap;src:url(data:font/woff2;base64,${b64}) format('woff2');unicode-range:${rng}}`;
+      }
+    }
+  }
+
+  const css = faces + fs.readFileSync(path.join(SRC, 'style.css'), 'utf8');
+  const js = loadBundleJs();
+  const template = fs.readFileSync(path.join(SRC, 'index.html'), 'utf8');
+  const html = template
+    .replace('/*CSS*/', () => css)
+    .replace('/*JS*/', () => js);
+
+  fs.mkdirSync(DIST, { recursive: true });
+  const outPath = path.join(DIST, 'index.html');
+  fs.writeFileSync(outPath, html, 'utf8');
+  return Buffer.byteLength(html, 'utf8');
+}
+
+if (require.main === module) {
+  if (process.argv.includes('--check')) {
+    loadBundleJs();
+    console.log('Syntax check passed for all source scripts.');
+  } else {
+    const bytes = build();
+    console.log(`Built dist/index.html (${bytes} bytes)`);
+  }
+}
+
+module.exports = { build, loadBundleJs };
