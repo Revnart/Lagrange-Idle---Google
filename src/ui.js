@@ -27,6 +27,34 @@ const THEMES = [
 let curTheme = 'lagrange';
 try { const t = localStorage.getItem(THEME_KEY); if (THEMES.some(x => x.id === t)) curTheme = t; } catch (e) {}
 const TC = {acc:'#4a9eff', line:'#22272f', text:'#dbe4f8', mute:'#8c96a6', ok:'#8fae8b', blue:'#7e9cb8', star1:'#ffffff', star2:'#9ec5ff', bg:'#0a0c0f'};
+const LAYOUT_KEY = 'lagrange.layout.v1';
+const LAYOUTS = [
+  {id:'classic', n:'Classic', d:'Flat cards & lists'},
+  {id:'cockpit', n:'Cockpit', d:'Live orbital view + drawer'},
+  {id:'bento', n:'Tile Grid', d:'2-column MFD tiles'},
+  {id:'dossier', n:'Dossier', d:'Drafting ledger + sheets'}
+];
+let curLayout = 'classic';
+try { const l = localStorage.getItem(LAYOUT_KEY); if (LAYOUTS.some(x => x.id === l)) curLayout = l; } catch (e) {}
+function applyLayout(id, persist = true) {
+  if (!LAYOUTS.some(x => x.id === id)) id = 'classic';
+  curLayout = id;
+  if (id === 'classic') document.documentElement.removeAttribute('data-layout');
+  else document.documentElement.setAttribute('data-layout', id);
+  if (persist) try { localStorage.setItem(LAYOUT_KEY, id); } catch (e) {}
+  closeSheet();
+}
+function layoutIcon(id) {
+  const s = 'fill="none" stroke="currentColor" stroke-width="1.2"';
+  if (id === 'cockpit') return `<svg viewBox="0 0 36 28" ${s}><rect x="2" y="2" width="32" height="11" rx="1.5" opacity=".55"/><circle cx="18" cy="7.5" r="3"/><path d="M2 16a2 2 0 0 1 2-2h28a2 2 0 0 1 2 2v10H2z"/><line x1="14" y1="17" x2="22" y2="17"/><line x1="6" y1="21" x2="30" y2="21"/></svg>`;
+  if (id === 'bento') return `<svg viewBox="0 0 36 28" ${s}><rect x="2" y="2" width="15" height="11" rx="2"/><rect x="19" y="2" width="15" height="11" rx="2"/><rect x="2" y="15" width="15" height="11" rx="2"/><rect x="19" y="15" width="15" height="11" rx="2"/></svg>`;
+  if (id === 'dossier') return `<svg viewBox="0 0 36 28" ${s}><line x1="2" y1="4" x2="34" y2="4"/><line x1="2" y1="9" x2="24" y2="9"/><line x1="2" y1="14" x2="34" y2="14"/><line x1="2" y1="19" x2="28" y2="19"/><rect x="2" y="21" width="32" height="5" opacity=".45"/></svg>`;
+  return `<svg viewBox="0 0 36 28" ${s}><rect x="2" y="2" width="32" height="7" rx="1"/><rect x="2" y="11" width="32" height="7" rx="1"/><rect x="2" y="20" width="32" height="6" rx="1"/></svg>`;
+}
+function layoutCard() {
+  const btns = LAYOUTS.map(l => `<button class="lay ${curLayout === l.id ? 'on' : ''}" data-a="layout:${l.id}" aria-pressed="${curLayout === l.id}">${layoutIcon(l.id)}<span class="lay-n">${esc(l.n)}</span><span class="lay-d">${esc(l.d)}</span></button>`).join('');
+  return `<div class="card lay-card"><div class="row"><div class="grow"><div class="t">Interface layout</div><div class="d">Compare four UI styles on the same save. Saved on this device.</div></div><span class="tag" style="color:var(--warn)">Beta</span></div><div class="lays">${btns}</div></div>`;
+}
 function applyTheme(id, persist = true) {
   if (!THEMES.some(x => x.id === id)) id = 'lagrange';
   curTheme = id;
@@ -139,7 +167,7 @@ Cloud.init({
   changed:() => { if (typeof render === 'function') { showConflict(); render(); } }
 });
 
-const ui = {guide:false, tab:'base', sub:{base:'fac', map:'mis', ship:'ship', lab:'tech', hq:'crew', sys:'set'}, mode:1, sys:null, branch:'p', skBranch:'ops', skSel:{}, confirm:null};
+const ui = {guide:false, tab:'base', sub:{base:'fac', map:'mis', ship:'ship', lab:'tech', hq:'crew', sys:'set'}, mode:1, sys:null, branch:'p', skBranch:'ops', skSel:{}, confirm:null, ckOpen:true};
 
 /* ---------- helpers ---------- */
 const rCol = k => `var(--r-${k},${RES[k].c})`;
@@ -200,29 +228,35 @@ function vBase(rt) {
   const freeSites = droneFree();
   h = subs('base', [['fac','Facilities'], ['mine','Mining', droneAlert(freeSites)], ['up','Upgrades', ups.some(u => G.can(u.cost))]]);
   if (s === 'fac') {
-    h += `<div class="grid-line"><span>Energy grid ${fmt(rt.energy)}</span><b>+${pct(rt.grid - 1)} all production</b></div>` + seg(true);
+    const openZ = ZONES.filter(z => G.zoneOpen(z.id));
+    const jbar = curLayout === 'dossier' && openZ.length > 1
+      ? '<div class="jbar">' + openZ.map(z => `<button data-a="jump:z-${z.id}">${z.n.split(' ')[0]}</button>`).join('') + '</div>' : '';
+    h += `<div class="grid-line"><span>Energy grid ${fmt(rt.energy)}</span><b>+${pct(rt.grid - 1)} all production</b></div>` + jbar + seg(true);
     for (const z of ZONES) {
-      if (!G.zoneOpen(z.id)) { h += `<h2>${z.n}<span>locked</span></h2><div class="card locked"><div class="d">Fly to ${MISSIONS.find(m => m.id === z.req).n} to open.</div></div>`; break; }
-      h += `<h2>${z.n}</h2>`;
+      if (!G.zoneOpen(z.id)) { h += `<h2 id="z-${z.id}">${z.n}<span>locked</span></h2><div class="card locked"><div class="d">Fly to ${MISSIONS.find(m => m.id === z.req).n} to open.</div></div>`; break; }
+      h += `<h2 id="z-${z.id}">${z.n}</h2><div class="bgrid">`;
       for (const f of FAC.filter(f => f.z === z.id)) {
         const n = S.fac[f.id] || 0, q = G.facQuote(f.id, ui.mode), next = MILES.find(m => m > n);
         const prev = [...MILES].reverse().find(m => m <= n) || 0;
         let out = Object.entries(rt.per[f.id]).map(([k, v]) => `+${fmt(v)} ${effName[k]}/s`);
         if (f.pow > 0) out = [`+${fmt(f.pow * G.facMult(f) * rt.md.power)} energy each`, `build: +${pct(G.gridGain(f.pow * G.facMult(f) * rt.md.power * q.n, rt.energy))} all production`];
         else out = [out.join(' · ') + ' each'];
-        h += `<div class="card" id="f-${f.id}"><div class="row"><div class="n">${n}</div><div class="grow"><div class="t">${f.n}</div><div class="d">${f.d}</div><div class="d" style="color:var(--ok)">${out.join(' · ')}</div></div>${btn('fac:' + f.id, q.ok, 'Build ×' + q.n, q.cost)}</div>${n && next ? bar((n - prev) / (next - prev)) + `<div class="d">×2 at ${next}</div>` : ''}</div>`;
+        const infoAct = curLayout === 'dossier' ? ` data-a="doss:fac:${f.id}" role="button" tabindex="0"` : '';
+        h += `<div class="card" id="f-${f.id}"><div class="row"><div class="n">${n}</div><div class="grow"${infoAct}><div class="t">${f.n}${curLayout === 'dossier' ? '<i class="doss-cue">›</i>' : ''}</div><div class="d d-desc">${f.d}</div><div class="d d-out" style="color:var(--ok)">${out.join(' · ')}</div></div>${btn('fac:' + f.id, q.ok, 'Build ×' + q.n, q.cost)}</div>${n && next ? bar((n - prev) / (next - prev)) + `<div class="d d-mile">×2 at ${next}</div>` : ''}</div>`;
       }
+      h += '</div>';
     }
   } else if (s === 'mine') {
     if (!S.done.neo) h += '<div class="card"><div class="t">Asteroid mining is locked</div><div class="d">Reach the Near-Earth Asteroids (Map tab) to start building mining drones.</div></div>';
     else {
       const q = G.droneQuote(ui.mode), nx = MILES.find(m => m > S.drones);
-      h += seg() + `<div class="card"><div class="row"><div class="n">${S.drones}</div><div class="grow"><div class="t">Mining drones</div><div class="d">${G.idle()} idle${G.idle() > 0 && freeSites === 0 ? ' (all sites full)' : ''}${nx ? ' · fleet yield ×2 at ' + nx : ''}</div></div>${btn('drone', q.ok, 'Build ×' + q.n, q.cost)}</div>${wide('auto', !S.autoAssign || (G.idle() > 0 && freeSites > 0), S.autoAssign ? 'Auto-assign is on' : 'Auto-assign drones')}</div>`;
+      h += seg() + `<div class="card"><div class="row"><div class="n">${S.drones}</div><div class="grow"><div class="t">Mining drones</div><div class="d">${G.idle()} idle${G.idle() > 0 && freeSites === 0 ? ' (all sites full)' : ''}${nx ? ' · fleet yield ×2 at ' + nx : ''}</div></div>${btn('drone', q.ok, 'Build ×' + q.n, q.cost)}</div>${wide('auto', !S.autoAssign || (G.idle() > 0 && freeSites > 0), S.autoAssign ? 'Auto-assign is on' : 'Auto-assign drones')}</div><div class="bgrid">`;
       for (const a of ROCKS) {
         const open = S.done[a.at], n = S.rocks[a.id] || 0;
         const y = Object.entries(a.y).map(([k, v]) => `${fmt(v * rt.md.mult[k] * rt.md.mine * G.droneMult() * rt.grid)} ${effName[k]}`).join(', ');
-        h += `<div class="card ${open ? '' : 'locked'}"><div class="row"><div class="grow"><div class="t">${a.n}</div><div class="d">${a.t} · ${a.km} km · ${a.au} AU</div><div class="d" style="color:var(--ok)">${open ? y + ' /s per drone' : 'Reach ' + MISSIONS.find(m => m.id === a.at).n}</div></div>${open ? `<button class="icon-btn" data-a="rm:${a.id}">−</button><div class="n">${n}<div class="d">/${G.slots(a)}</div></div><button class="icon-btn" data-a="add:${a.id}">+</button>` : ''}</div></div>`;
+        h += `<div class="card ${open ? '' : 'locked'}"><div class="row"><div class="grow"><div class="t">${a.n}</div><div class="d">${a.t} · ${a.km} km · ${a.au} AU</div><div class="d d-out" style="color:var(--ok)">${open ? y + ' /s per drone' : 'Reach ' + MISSIONS.find(m => m.id === a.at).n}</div></div>${open ? `<div class="stepper"><button class="icon-btn" data-a="rm:${a.id}">−</button><div class="n">${n}<div class="d">/${G.slots(a)}</div></div><button class="icon-btn" data-a="add:${a.id}">+</button></div>` : ''}</div></div>`;
       }
+      h += '</div>';
     }
   } else {
     const pb = (cost, gains) => {
@@ -232,6 +266,7 @@ function vBase(rt) {
       return isFinite(sec) && sec > 0 && sec < 365 * 86400 ? `Pays back in ${fmtT(sec)}` : '';
     };
     if (!ups.length) h += '<div class="card"><div class="d">No upgrades on offer right now. Build more facilities, drones, or reach new destinations to unlock them.</div></div>';
+    if (ups.length) h += '<div class="bgrid">';
     for (const u of ups) {
       const f = u.fac ? FAC.find(f => f.id === u.fac) : null;
       let sub = '', gain = '', extra = '';
@@ -291,10 +326,11 @@ function vBase(rt) {
         gain = `<div class="d" style="color:var(--text);margin-top:2px">Tap: <span style="color:${rCol('cr')}">+${fmtD(tapAdd)} CR</span> (${fmtD(tapNow)} → ${fmtD(tapNext)})</div>`;
         extra = `<div class="d">Payload (${secNow}s → ${secNext}s): ${pRes}</div>`;
       }
-      h += `<div class="card"><div class="row"><div class="grow"><div class="t">${u.n}</div><div class="d">${sub}</div>${gain}${extra}</div>${btn('up:' + u.id, G.can(u.cost), 'Buy', u.cost)}</div></div>`;
+      h += `<div class="card"><div class="row"><div class="grow"><div class="t">${u.n}</div><div class="d d-desc">${sub}</div>${gain}<div class="d-extra">${extra}</div></div>${btn('up:' + u.id, G.can(u.cost), 'Buy', u.cost)}</div></div>`;
     }
+    if (ups.length) h += '</div>';
     const owned = Object.keys(S.up).length;
-    h += `<div class="d" style="text-align:center">${owned} of ${TOTAL_UPGRADES} upgrades installed</div>`;
+    h += `<div class="d" style="text-align:center;margin-top:6px">${owned} of ${TOTAL_UPGRADES} upgrades installed</div>`;
   }
   return h;
 }
@@ -303,8 +339,9 @@ function vBase(rt) {
 function vMap() {
   const s = ui.sub.map;
   let h = subs('map', [['mis','Missions', MISSIONS.some(m => G.missionState(m) === 'ok')], ['sol','Bases', STATIONS.some(x => G.stQuote(x.id).ok)], ['star','Stars']]);
+  const ckLive = curLayout === 'cockpit' && ui.ckOpen;
   if (s === 'mis') {
-    if (S.mis && MISSIONS.some(x => x.id === S.mis.id)) h += `<canvas class="map flight" data-map="flight" style="aspect-ratio:5/4"></canvas><div class="d" style="margin-bottom:8px">${flightNote(S.mis.id)}</div>`;
+    if (!ckLive && S.mis && MISSIONS.some(x => x.id === S.mis.id)) h += `<canvas class="map flight" data-map="flight" style="aspect-ratio:5/4"></canvas><div class="d" style="margin-bottom:8px">${flightNote(S.mis.id)}</div>`;
     const shown = MISSIONS.filter(m => !m.after || S.done[m.after] || S.done[m.id]);
     for (const m of [...shown].reverse()) {
       const st = G.missionState(m);
@@ -313,22 +350,28 @@ function vMap() {
       else if (st === 'engine') foot = `<div class="reward">Reward: ${+G.rewardMinutes(m).toFixed(1)} min of production, +4% all output</div><div class="d" style="color:var(--warn);margin-top:6px">Needs engine: ${ENGINES[m.eng].n} (Ship tab)</div>`;
       else if (st !== 'done') foot = `<div class="reward">Reward: ${+G.rewardMinutes(m).toFixed(1)} min of production, +4% all output<br>${gotHTML(G.missionReward(m))}</div>` + wide('go:' + m.id, st === 'ok', st === 'busy' ? 'Another mission in flight' : 'Launch · ' + fmtT(G.missionTime(m)), m.cost);
       else foot = `<div class="fact">${m.fact}</div>`;
-      h += `<div class="card ${st === 'done' ? 'done' : ''}"><div class="row"><div class="grow"><div class="t">${m.n}</div><div class="d">${m.sub} · real flight: ${m.real}</div></div>${st === 'done' ? '<span class="tag" style="color:var(--ok)">Reached</span>' : ''}</div>${foot}</div>`;
+      const doss = curLayout === 'dossier' ? ` data-a="doss:mis:${m.id}" role="button" tabindex="0"` : '';
+      h += `<div class="card ${st === 'done' ? 'done' : ''}"><div class="row"><div class="grow"${doss}><div class="t">${m.n}${curLayout === 'dossier' ? '<i class="doss-cue">›</i>' : ''}</div><div class="d">${m.sub} · real flight: ${m.real}</div></div>${st === 'done' ? '<span class="tag" style="color:var(--ok)">Reached</span>' : ''}</div>${foot}</div>`;
     }
   } else if (s === 'sol') {
-    h += '<canvas class="map" data-map="solar"></canvas><div class="d" style="margin-bottom:8px">Planets are shown where they are today. A ring marks a world where you have a base.</div>';
+    if (!ckLive || S.mis || S.voy) h += '<canvas class="map" data-map="solar"></canvas><div class="d" style="margin-bottom:8px">Planets are shown where they are today. A ring marks a world where you have a base.</div>';
     const isOpen = b => S.done[STATIONS.find(s => s.id === b.st).at] ? 0 : 1;
+    h += '<div class="bgrid">';
     for (const b of [...BASES].sort((a, b) => isOpen(a) - isOpen(b))) {
       const x = STATIONS.find(s => s.id === b.st), q = G.stQuote(x.id), open = S.done[x.at];
-      h += `<div class="card ${open ? '' : 'locked'}"><div class="row"><div class="grow"><div class="t">${x.n}</div><div class="d">${b.body} · ${b.au} AU · light from the Sun ${fmtT(b.au * 499)}</div></div><span class="tag">${q.lv} / ${x.mods.length}</span></div><div class="d" style="color:var(--ok)">${open ? x.txt : 'Reach ' + MISSIONS.find(m => m.id === x.at).n + ' to build here'}</div>${segBar(q.lv, x.mods.length)}${q.lv ? `<div class="d">Built: ${x.mods.slice(0, q.lv).join(', ')}</div>` : ''}${open && !q.max ? wide('st:' + x.id, q.ok, 'Build ' + x.mods[q.lv], q.cost) : ''}</div>`;
+      const doss = curLayout === 'dossier' ? ` data-a="doss:base:${b.st}" role="button" tabindex="0"` : '';
+      h += `<div class="card ${open ? '' : 'locked'}"><div class="row"><div class="grow"${doss}><div class="t">${x.n}${curLayout === 'dossier' ? '<i class="doss-cue">›</i>' : ''}</div><div class="d">${b.body} · ${b.au} AU · light ${fmtT(b.au * 499)}</div></div><span class="tag">${q.lv} / ${x.mods.length}</span></div><div class="d d-out" style="color:var(--ok)">${open ? x.txt : 'Reach ' + MISSIONS.find(m => m.id === x.at).n + ' to build here'}</div>${segBar(q.lv, x.mods.length)}${q.lv ? `<div class="d d-desc">Built: ${x.mods.slice(0, q.lv).join(', ')}</div>` : ''}${open && !q.max ? wide('st:' + x.id, q.ok, 'Build ' + x.mods[q.lv], q.cost) : ''}</div>`;
     }
+    h += '</div>';
   } else {
-    if (S.voy) h += `<canvas class="map flight" data-map="voyage" style="aspect-ratio:16/9"></canvas><div class="d" style="margin-bottom:8px">${S.voy.ret ? 'Return leg to Sol: the Ark flips halfway to decelerate back into home orbit before launching again.' : 'Brachistochrone flip-and-burn: accelerates, coasts, rotates 180° at midpoint, then brakes into orbit. Returns automatically at the same transit time.'}</div>`;
-    h += '<canvas class="map" data-map="stars"></canvas><div class="d">Real stars around the Sun, seen from above the celestial equator. Rings mark 10, 20, 40 light-years (log scale). Tap a ringed star.</div>';
+    if (!ckLive && S.voy) h += `<canvas class="map flight" data-map="voyage" style="aspect-ratio:16/9"></canvas><div class="d" style="margin-bottom:8px">${S.voy.ret ? 'Return leg to Sol: the Ark flips halfway to decelerate back into home orbit before launching again.' : 'Brachistochrone flip-and-burn: accelerates, coasts, rotates 180° at midpoint, then brakes into orbit. Returns automatically at the same transit time.'}</div>`;
+    if (!ckLive) h += '<canvas class="map" data-map="stars"></canvas><div class="d">Real stars around the Sun, seen from above the celestial equator. Rings mark 10, 20, 40 light-years (log scale). Tap a ringed star.</div>';
+    else if (S.voy) h += `<div class="d" style="margin-bottom:8px">${S.voy.ret ? 'Return leg to Sol — Ark flips at midpoint to brake into home orbit.' : 'Outbound brachistochrone flip-and-burn — returns automatically at the same transit time.'}</div>`;
     const sys = SYSTEMS.find(x => x.id === ui.sys);
-    if (sys) h += sysCard(sys);
-    h += '<h2>Known systems<span>' + Object.keys(S.col).length + ' / ' + SYSTEMS.length + ' settled</span></h2>';
-    h += SYSTEMS.map(x => `<button class="card" style="display:block;width:100%;text-align:left" data-a="sys:${x.id}"><div class="row"><div class="grow"><div class="t">${x.name}</div><div class="d">${x.ly} ly · ${x.spec} · ${x.planets.length} planet${x.planets.length > 1 ? 's' : ''}</div></div><span class="tag" style="color:${S.col[x.id] ? 'var(--ok)' : 'var(--mute)'}">${S.col[x.id] ? 'Level ' + S.col[x.id] : 'Unsettled'}</span></div></button>`).join('');
+    if (sys && curLayout !== 'dossier') h += sysCard(sys);
+    h += '<h2>Known systems<span>' + Object.keys(S.col).length + ' / ' + SYSTEMS.length + ' settled</span></h2><div class="bgrid">';
+    h += SYSTEMS.map(x => `<button class="card" style="display:block;width:100%;text-align:left" data-a="${curLayout === 'dossier' ? 'doss:star:' : 'sys:'}${x.id}"><div class="row"><div class="grow"><div class="t">${x.name}</div><div class="d">${x.ly} ly · ${x.spec} · ${x.planets.length} planet${x.planets.length > 1 ? 's' : ''}</div></div><span class="tag" style="color:${S.col[x.id] ? 'var(--ok)' : 'var(--mute)'}">${S.col[x.id] ? 'Level ' + S.col[x.id] : 'Unsettled'}</span></div></button>`).join('');
+    h += '</div>';
   }
   return h;
 }
@@ -354,11 +397,12 @@ function vShip() {
     const e = G.engineNext();
     h += `<div class="card ${!e ? 'done' : ''}"><div class="row"><div class="grow"><div class="t">Engine: ${ENGINES[S.ship.engine].n}</div><div class="d">${ENGINES[S.ship.engine].d}</div></div><span class="tag"${!e ? ' style="color:var(--ok)"' : ''}>${S.ship.engine + 1} / ${ENGINES.length}</span></div>${segBar(S.ship.engine + 1, ENGINES.length)}`;
     if (e) h += `<div class="fact">Next: <b>${e.n}</b>. ${e.d}</div>` + (S.tech[e.tech] ? wide('eng', G.can(e.cost), 'Fit new engine', e.cost) : `<div class="d" style="color:var(--warn);margin-top:6px">Research “${TECH[e.tech].n}” in the Lab${G.techReqMet(TECH[e.tech]) ? '' : ` (${G.techReqText(TECH[e.tech]).toLowerCase()} first)`}.</div>`);
-    h += '</div><h2>Systems</h2>';
+    h += '</div><h2>Systems</h2><div class="bgrid">';
     for (const m of MODULES) {
       const q = G.modQuote(m.id), lv = S.ship[m.id] || 0;
-      h += `<div class="card ${q.max ? 'done' : ''}"><div class="row"><div class="n">${lv}<div class="d">/${m.max || '∞'}</div></div><div class="grow"><div class="t">${m.n}</div><div class="d">${m.d}${m.max ? '' : ' · no cap'}</div></div>${q.max ? '<span class="tag" style="color:var(--ok)">Max</span>' : btn('mod:' + m.id, q.ok, 'Upgrade', q.cost)}</div>${m.max ? bar(lv / m.max) : ''}</div>`;
+      h += `<div class="card ${q.max ? 'done' : ''}"><div class="row"><div class="n">${lv}<div class="d">/${m.max || '∞'}</div></div><div class="grow"><div class="t">${m.n}</div><div class="d d-desc">${m.d}${m.max ? '' : ' · no cap'}</div></div>${q.max ? '<span class="tag" style="color:var(--ok)">Max</span>' : btn('mod:' + m.id, q.ok, 'Upgrade', q.cost)}</div>${m.max ? bar(lv / m.max) : ''}</div>`;
     }
+    h += '</div>';
   } else {
     h += '<div class="card"><div class="t">The Ark</div><div class="d">A generation ship to carry people to other suns. Construction opens once you reach the heliopause.</div>' + bar(S.ark / ARK.length) + '</div>';
     ARK.forEach((a, i) => {
@@ -519,7 +563,7 @@ function vLab(rt) {
   h += '<div class="sub sub-br">' + BRANCHES.map(b => `<button class="${ui.branch === b.id ? 'on' : ''}" data-a="br:${b.id}">${({c:'Compute',x:'Explore'})[b.id] || b.n.split(' ')[0]}${[1,2,3,4,5,6].some(i => G.techState(b.id + i) === 'ok') ? '<em class="dot"></em>' : ''}</button>`).join('') + '</div>';
   const b = BRANCHES.find(b => b.id === ui.branch);
   const owned = Object.keys(S.tech).length, avail = Object.values(TECH).filter(t => S.tech[t.id] || G.techReqMet(t)).length;
-  h += `<h2>${b.n}<span>${owned} / ${avail}${avail < 36 ? ' available (36 total)' : ' researched'}</span></h2>`;
+  h += `<h2>${b.n}<span>${owned} / ${avail}${avail < 36 ? ' available (36 total)' : ' researched'}</span></h2><div class="bgrid">`;
   for (let i = 1; i <= 6; i++) {
     const t = TECH[b.id + i], st = G.techState(t.id);
     if (st === 'gated') {
@@ -529,8 +573,10 @@ function vLab(rt) {
     }
     const eff = Object.entries(t.eff).map(([k, v]) => k === 'slots' ? `+${v} crew berth${v > 1 ? 's' : ''}` : k === 'tap' ? `+${v} base tap, payload +10 s` : `+${Math.round(v * 100)}% ${({all:'all production', cr:'credits', metal:'metals', ice:'water ice', sci:'science', he3:'helium-3', am:'antimatter', mine:'mining', speed:'mission speed', power:'grid energy', voyage:'voyage speed', cheap:'discount', off:'offline output', colx:'colony bonus', crewx:'crew bonus'})[k] || k}`).join(', ');
     const prev = st === 'locked' ? `<div class="d" style="color:var(--warn)">Research “${TECH[b.id + t.tier].n}” first.</div>` : '';
-    h += `<div class="card ${st === 'done' ? 'done' : st === 'locked' ? 'locked' : ''}"><div class="row"><div class="grow"><div class="t">${t.n}</div><div class="d">${t.d}</div>${eff ? `<div class="d" style="color:var(--ok)">${eff}</div>` : ''}${prev}</div>${st === 'done' ? '<span class="tag" style="color:var(--ok)">Done</span>' : btn('res:' + t.id, st === 'ok', st === 'locked' ? 'Locked' : 'Research', {sci:t.cost})}</div></div>`;
+    const doss = curLayout === 'dossier' ? ` data-a="doss:tech:${t.id}" role="button" tabindex="0"` : '';
+    h += `<div class="card ${st === 'done' ? 'done' : st === 'locked' ? 'locked' : ''}"><div class="row"><div class="grow"${doss}><div class="t">${t.n}${curLayout === 'dossier' ? '<i class="doss-cue">›</i>' : ''}</div><div class="d d-desc">${t.d}</div>${eff ? `<div class="d d-out" style="color:var(--ok)">${eff}</div>` : ''}${prev}</div>${st === 'done' ? '<span class="tag" style="color:var(--ok)">Done</span>' : btn('res:' + t.id, st === 'ok', st === 'locked' ? 'Locked' : 'Research', {sci:t.cost})}</div></div>`;
   }
+  h += '</div>';
   if (S.tech.x6 || S.tech[b.id + 6]) h += `<h2>Fundamental physics</h2><div class="card"><div class="row"><div class="n">${S.repeat}</div><div class="grow"><div class="t">Deeper theory</div><div class="d">+15% all production, forever repeatable</div></div>${btn('rep', G.can(G.repeatCost()), 'Research', G.repeatCost())}</div></div>`;
   return h;
 }
@@ -567,21 +613,22 @@ function vHQ(rt, tab = 'hq') {
     }
   } else if (s === 'era') {
     const g = G.lpGain();
-    h += `<div class="card"><div class="t">Start a new space age</div><div class="d">Return to Earth and rebuild, much faster. You keep star colonies, skills, awards and Legacy. Each Legacy point earned gives +4% to all production, forever.</div><p style="margin-top:8px">Legacy: <b>${S.lp}</b> (+${S.lp * 4}%) · to spend: <b>${S.lpFree}</b></p><div class="d">A new era now would add <b style="color:var(--gold)">${g}</b>${md.lpx > 1 ? ` (×${fmtMul(md.lpx)} from skills)` : ''}. ${S.done.jupiter ? '' : 'Unlocks after reaching Jupiter.'}</div>${wide('era', G.canEra(), ui.confirm === 'era' ? 'Tap again to confirm reset' : 'Begin new era (+' + g + ')')}</div><h2>Legacy perks<span>also unlocks <button class="link-btn" data-a="goskill:ops">Skills</button></span></h2>`;
+    h += `<div class="card"><div class="t">Start a new space age</div><div class="d">Return to Earth and rebuild, much faster. You keep star colonies, skills, awards and Legacy. Each Legacy point earned gives +4% to all production, forever.</div><p style="margin-top:8px">Legacy: <b>${S.lp}</b> (+${S.lp * 4}%) · to spend: <b>${S.lpFree}</b></p><div class="d">A new era now would add <b style="color:var(--gold)">${g}</b>${md.lpx > 1 ? ` (×${fmtMul(md.lpx)} from skills)` : ''}. ${S.done.jupiter ? '' : 'Unlocks after reaching Jupiter.'}</div>${wide('era', G.canEra(), ui.confirm === 'era' ? 'Tap again to confirm reset' : 'Begin new era (+' + g + ')')}</div><h2>Legacy perks<span>also unlocks <button class="link-btn" data-a="goskill:ops">Skills</button></span></h2><div class="bgrid">`;
     for (const p of PERKS) {
       const lv = S.perks[p.id] || 0;
-      h += `<div class="card"><div class="row"><div class="n">${lv}</div><div class="grow"><div class="t">${p.n}</div><div class="d">${p.d}</div></div>${lv >= p.max ? '<span class="tag">Max</span>' : btn('perk:' + p.id, G.free || S.lpFree >= G.perkCost(p), G.free ? 'Free' : G.perkCost(p) + ' Legacy')}</div></div>`;
+      h += `<div class="card"><div class="row"><div class="n">${lv}</div><div class="grow"><div class="t">${p.n}</div><div class="d d-desc">${p.d}</div></div>${lv >= p.max ? '<span class="tag">Max</span>' : btn('perk:' + p.id, G.free || S.lpFree >= G.perkCost(p), G.free ? 'Free' : G.perkCost(p) + ' Legacy')}</div></div>`;
     }
+    h += '</div>';
   } else if (s === 'ach') {
     if (CONTRACTS_ON) h += vContracts();
     const n = Object.keys(S.ach).length;
-    h += `<h2>Awards<span>${n} / ${ACH.length} · +${n}% production</span></h2>${ACH.map(a => `<div class="card ach ${S.ach[a.id] ? 'done' : ''}"><div class="row"><div class="grow"><div class="t">${a.n}</div><div class="d">${a.d}</div></div>${S.ach[a.id] ? '<span class="tag" style="color:var(--ok)">Earned</span>' : ''}</div></div>`).join('')}`;
+    h += `<h2>Awards<span>${n} / ${ACH.length} · +${n}% production</span></h2><div class="bgrid">${ACH.map(a => `<div class="card ach ${S.ach[a.id] ? 'done' : ''}"><div class="row"><div class="grow"><div class="t">${a.n}</div><div class="d d-desc">${a.d}</div></div>${S.ach[a.id] ? '<span class="tag" style="color:var(--ok)">Earned</span>' : ''}</div></div>`).join('')}</div>`;
   } else if (s === 'stat') {
     h += vStats(rt);
   } else if (s === 'help') {
     h += vHelp();
   } else {
-    h += themeCard() + notifCard() + (BETA_ON ? betaCard() : '') + cloudCard();
+    h += layoutCard() + themeCard() + notifCard() + (BETA_ON ? betaCard() : '') + cloudCard();
     h += `<div class="card"><div class="t">Auto-save ${saveFailed ? '⚠' : '✓'}</div><div class="d">${saveFailed ? 'This device is blocking storage, so progress is not being kept.' : 'Saved on this device every 5 seconds and when you leave the app. Last save ' + (savedAt ? fmtT((now() - savedAt) / 1000) + ' ago.' : 'not yet.')}</div></div>`;
     h += `<div class="card"><div class="row"><div class="grow"><div class="t">Panel info</div><div class="d">Show the ⓘ Info helper button on each panel. Help stays available anytime.</div></div>${btn('pinfo', panelInfo, panelInfo ? 'On' : 'Off')}</div></div>`;
     h += `<div class="card"><div class="row"><div class="grow"><div class="t">Version ${esc(APP_VERSION)}</div><div class="d">${esc(CHANGELOG[0].title)}</div></div>${btn('changelog', true, 'What’s new')}</div></div>`;
@@ -657,7 +704,8 @@ function vStats(rt) {
   const flight = S.mis ? `${MISSIONS.find(m => m.id === S.mis.id).n} <small>${fmtT((S.mis.end - t) / 1000)}</small>`
     : S.voy ? (S.voy.ret ? `Ark ← ${SYSTEMS.find(x => x.id === S.voy.id).name}` : `Ark → ${SYSTEMS.find(x => x.id === S.voy.id).name}`) + ` <small>${fmtT((S.voy.end - t) / 1000)}</small>` : 'None';
 
-  let h = `<div class="kpis">
+  let h = (curLayout === 'dossier' ? '<div class="jbar"><button data-a="jump:st-off">Offline</button><button data-a="jump:st-lp">Legacy</button><button data-a="jump:st-act">Activity</button><button data-a="jump:st-mul">Mult</button><button data-a="jump:st-res">Res</button><button data-a="jump:st-prog">Progress</button></div>' : '') +
+    `<div class="kpis">
     <div class="kpi"><small>Time played</small><b>${fmtT(played)}</b><span>Era ${S.eras + 1} · ${fmtT(eraSec)} this era</span></div>
     <div class="kpi"><small>Launches tapped</small><b>${S.taps.toLocaleString()}</b><span>${(S.payloads || 0).toLocaleString()} heavy payloads</span></div>
     <div class="kpi"><small>Legacy earned</small><b style="color:var(--gold)">${S.lp.toLocaleString()}</b><span>${S.lpFree.toLocaleString()} free · +${lpPend} pending</span></div>
@@ -665,7 +713,7 @@ function vStats(rt) {
   </div>`;
 
   // Offline progress
-  h += `<h2>Offline progress<span>${Math.round(md.offline * 100)}% · ${md.capH}h cap</span></h2><div class="card">` +
+  h += `<h2 id="st-off">Offline progress<span>${Math.round(md.offline * 100)}% · ${md.capH}h cap</span></h2><div class="card">` +
     kv('Base offline cap', `${baseCapH}h`) +
     kv('Current offline cap', `${md.capH}h <small>/ ${maxCapH}h max</small>`) +
     bar(md.capH / maxCapH) +
@@ -680,7 +728,7 @@ function vStats(rt) {
     `<div class="d" style="margin-top:6px;padding-top:6px;border-top:1px solid var(--line)"><b>Max offline haul:</b> ${haul || 'Build facilities to earn while away.'}</div></div>`;
 
   // Legacy & prestige
-  h += `<h2>Legacy &amp; prestige</h2><div class="card">` +
+  h += `<h2 id="st-lp">Legacy &amp; prestige</h2><div class="card">` +
     kv('Current era', `Era ${S.eras + 1} <small>${S.eras} reset${S.eras === 1 ? '' : 's'}</small>`) +
     kv('Era duration', fmtT(eraSec)) +
     kv('Legacy total', `<span style="color:var(--gold)">${S.lp.toLocaleString()}</span> <small>+${S.lp * 4}% prod</small>`) +
@@ -694,7 +742,7 @@ function vStats(rt) {
     '</div>';
 
   // Activity & launches
-  h += `<h2>Activity &amp; launches</h2><div class="card">` +
+  h += `<h2 id="st-act">Activity &amp; launches</h2><div class="card">` +
     kv('Agency founded', new Date(S.start).toLocaleDateString(undefined, {year:'numeric', month:'short', day:'numeric'})) +
     kv('Total taps (LAUNCH)', S.taps.toLocaleString()) +
     kv('Heavy payloads', (S.payloads || 0).toLocaleString()) +
@@ -709,7 +757,7 @@ function vStats(rt) {
 
   // Production multipliers
   const gm = k => 1 + ((gr[k] && gr[k].all) || 0);
-  h += `<h2>Production multipliers<span>×${fmtMul(md.all * rt.grid)}</span></h2><div class="card">` +
+  h += `<h2 id="st-mul">Production multipliers<span>×${fmtMul(md.all * rt.grid)}</span></h2><div class="card">` +
     kv('Energy grid', `×${fmtMul(rt.grid)} <small>${fmt(rt.energy)} energy</small>`) +
     kv('Base upgrades', `×${fmtMul(gm('up'))}`) +
     kv('Technologies', `×${fmtMul(gm('tech'))}${S.repeat ? ` <small>incl. ${S.repeat} repeat</small>` : ''}`) +
@@ -736,14 +784,14 @@ function vStats(rt) {
 
   // Resources table
   const resList = KEYS.filter(k => k === 'cr' || k === 'sci' || S.life[k] > 0 || rt.r[k] > 0 || ((k === 'metal' || k === 'ice') && S.done.leo));
-  h += `<h2>Resources<span>earned</span></h2><div class="card"><div class="rgrid">` +
+  h += `<h2 id="st-res">Resources<span>earned</span></h2><div class="card"><div class="rgrid">` +
     `<div class="rh">Res</div><div class="rh rc">Rate/s</div><div class="rh rc">This era</div><div class="rh rc">Lifetime</div>` +
     resList.map(k => `<div class="rn" style="color:${rCol(k)}">${RES[k].s}<small>×${fmtMul(md.mult[k] * rt.grid)}</small></div>` +
       `<div class="rc">+${fmtD(rt.r[k])}</div><div class="rc">${fmt(S.run[k])}</div><div class="rc">${fmt(S.life[k])}</div>`).join('') +
     '</div></div>';
 
   // Exploration & infrastructure
-  h += `<h2>Exploration &amp; progress</h2><div class="card">` +
+  h += `<h2 id="st-prog">Exploration &amp; progress</h2><div class="card">` +
     kv('Zones unlocked', `${zonesOpen} / ${ZONES.length}`) +
     kv('Facilities built', `${facTotal.toLocaleString()} <small>${facTypes}/${FAC.length} types</small>`) +
     kv('Upgrades installed', `${Object.keys(S.up).length} / ${TOTAL_UPGRADES}`) +
@@ -1042,6 +1090,66 @@ function drawStars(cv) {
     if (S.voy && S.voy.id === s.id) { const p = Math.min(1, (now() - S.voy.start) / (S.voy.end - S.voy.start)), f = S.voy.ret ? 1 - p : p; c.strokeStyle = S.voy.ret ? TC.ok : TC.acc; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(m, m); c.lineTo(x, y); c.stroke(); c.setLineDash([]); c.fillStyle = S.voy.ret ? TC.ok : TC.acc; c.beginPath(); c.arc(m + (x - m) * f, m + (y - m) * f, 4, 0, 7); c.fill(); }
   }
 }
+function drawSolarWide(cv) {
+  const r = cv.getBoundingClientRect(); if (!r.width || !r.height) return;
+  const d = Math.min(2, window.devicePixelRatio || 1), w = Math.round(r.width), h = Math.round(r.height);
+  if (cv.width !== w * d || cv.height !== h * d) { cv.width = w * d; cv.height = h * d; }
+  const c = cv.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, w, h);
+  const cx = w / 2, cy = h / 2 + 2, rxMax = w * 0.44, ryMax = h * 0.42;
+  const days = (now() - Date.UTC(2000, 0, 1, 12)) / 86400e3;
+  // subtle crosshairs
+  c.strokeStyle = TC.line; c.lineWidth = 0.7; c.globalAlpha = 0.65;
+  c.beginPath(); c.moveTo(12, cy); c.lineTo(w - 12, cy); c.moveTo(cx, 12); c.lineTo(cx, h - 12); c.stroke();
+  c.globalAlpha = 1;
+  const R = a => Math.pow(a / 30.1, 0.45);
+  c.font = '9px PlexCond, sans-serif'; c.textAlign = 'center';
+  // belt dots
+  c.fillStyle = TC.mute; c.globalAlpha = 0.4;
+  for (let i = 0; i < 160; i++) {
+    const a = i * 2.39996, f = 0.14 + R(2.2 + (i * 0.618 % 1) * 1.1) * 0.84;
+    c.fillRect(cx + Math.cos(a) * rxMax * f, cy + Math.sin(a) * ryMax * f, 1, 1);
+  }
+  c.globalAlpha = 1;
+  for (const p of PLANETS) {
+    const f = 0.12 + R(p.au) * 0.86, rx = rxMax * f, ry = ryMax * f;
+    c.strokeStyle = TC.line; c.lineWidth = 0.8; c.beginPath(); c.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); c.stroke();
+    if (p.L0 === null) continue;
+    const a = (p.L0 + 360 * days / p.P) * Math.PI / 180;
+    const px = cx + Math.cos(a) * rx, py = cy - Math.sin(a) * ry;
+    c.fillStyle = p.c; c.beginPath(); c.arc(px, py, p.au > 5 && p.au < 10 ? 5 : 3.3, 0, Math.PI * 2); c.fill();
+    const base = BASES.find(b => b.body === p.n || (p.n === 'Earth' && b.body === 'Earth orbit'));
+    if (base && (S.st[base.st] || (p.n === 'Earth' && S.st.gate))) { c.strokeStyle = TC.acc; c.lineWidth = 1.2; c.beginPath(); c.arc(px, py, 7.5, 0, Math.PI * 2); c.stroke(); }
+    if (p.au === 1 || p.au === 1.52 || p.au === 5.2 || p.au === 9.54 || p.au === 30.1) {
+      c.fillStyle = TC.mute; c.fillText(p.n, Math.max(24, Math.min(w - 24, px)), py - 7);
+    }
+  }
+  c.fillStyle = '#d8b774'; c.beginPath(); c.arc(cx, cy, 5, 0, Math.PI * 2); c.fill();
+  c.textAlign = 'left'; c.font = '600 9px ui-monospace, monospace'; c.fillStyle = TC.mute;
+  c.fillText('SOL SYSTEM · J2000', 10, 14);
+  const doneCnt = Object.keys(S.done).length;
+  c.textAlign = 'right'; c.fillStyle = TC.text;
+  c.fillText(`${doneCnt}/${MISSIONS.length} MIS`, w - 10, 14);
+}
+function renderCockpit() {
+  const host = $('#cockpit-stage'); if (!host) return;
+  if (curLayout !== 'cockpit') { if (host.innerHTML) host.innerHTML = ''; return; }
+  const mode = S.voy ? 'voyage' : S.mis ? 'flight' : (ui.tab === 'map' && ui.sub.map === 'star') ? 'stars' : 'solar-wide';
+  const label = S.voy ? (S.voy.ret ? 'Ark returning' : 'Ark outbound') + ' · ' + fmtT((S.voy.end - now()) / 1000)
+    : S.mis ? MISSIONS.find(m => m.id === S.mis.id).n + ' · ' + fmtT((S.mis.end - now()) / 1000)
+    : mode === 'stars' ? 'Solar neighborhood · tap a star'
+    : 'Sol System · live ephemeris';
+  const html = ui.ckOpen
+    ? `<div class="ck-view ck-${mode}"><canvas class="map ck-cv" data-map="${mode}"></canvas></div><div class="ck-lip"><span class="ck-lbl">${label}</span><i class="ck-grip" aria-hidden="true"></i><button class="ck-btn" data-a="ckflip" aria-label="Collapse orbital view">Hide ▴</button></div>`
+    : `<div class="ck-lip ck-min"><span class="ck-lbl">${label}</span><button class="ck-btn" data-a="ckflip" aria-label="Expand orbital view">Orbital view ▾</button></div>`;
+  paint(host, html);
+  const cv = host.querySelector('canvas');
+  if (cv) {
+    const k = cv.getAttribute('data-map');
+    if (k === 'solar-wide') drawSolarWide(cv);
+    else if (k === 'stars') drawStars(cv);
+    else drawFlight(cv);
+  }
+}
 
 /* ---------- DOM patching ---------- */
 function morph(from, to) {
@@ -1125,6 +1233,51 @@ function render() {
   for (const cv of view.querySelectorAll('canvas')) {
     const k = cv.getAttribute('data-map');
     (k === 'solar' ? drawSolar : k === 'stars' ? drawStars : drawFlight)(cv);
+  }
+  renderCockpit();
+}
+
+/* ---------- dossier bottom sheet ---------- */
+function openSheet(html) {
+  const sh = $('#sheet'); if (!sh) return;
+  sh.querySelector('.sheet-card').innerHTML = `<div class="sheet-bar"><i class="sheet-grip"></i><button class="sheet-x" data-a="shclose" aria-label="Close">Close ×</button></div>` + html;
+  sh.classList.add('open'); sh.setAttribute('aria-hidden', 'false');
+}
+function closeSheet() {
+  const sh = $('#sheet'); if (!sh) return;
+  sh.classList.remove('open'); sh.setAttribute('aria-hidden', 'true');
+}
+function showDossier(spec) {
+  const ci = (spec || '').indexOf(':'); if (ci < 0) return;
+  const kind = spec.slice(0, ci), id = spec.slice(ci + 1), rt = G.rates();
+  if (kind === 'fac') {
+    const f = FAC.find(x => x.id === id); if (!f) return;
+    const n = S.fac[f.id] || 0, q = G.facQuote(f.id, ui.mode), next = MILES.find(m => m > n);
+    const z = ZONES.find(x => x.id === f.z);
+    const out = f.pow > 0 ? `+${fmt(f.pow * G.facMult(f) * rt.md.power)} energy each (+${pct(G.gridGain(f.pow * G.facMult(f) * rt.md.power * q.n, rt.energy))} production for ×${q.n})`
+      : Object.entries(rt.per[f.id]).map(([k, v]) => `+${fmt(v)} ${effName[k]}/s each (${fmt(v * n)}/s total)`).join(' · ');
+    openSheet(`<div class="d">${z ? z.n : ''} · Owned: ${n}${next ? ' · ×2 at ' + next : ''}</div><h3>${f.n}</h3><p class="d">${f.d}</p><div class="fact">${out}</div>${wide('fac:' + f.id, q.ok, 'Build ×' + q.n, q.cost)}`);
+  } else if (kind === 'mis') {
+    const m = MISSIONS.find(x => x.id === id); if (!m) return;
+    const st = G.missionState(m);
+    let actHtml = st === 'done' ? '<div class="tag" style="color:var(--ok);display:inline-block;margin-top:8px">Reached</div>'
+      : st === 'flying' ? bar((now() - S.mis.start) / (S.mis.end - S.mis.start)) + `<div class="d" style="margin-top:6px">In flight · arrives in ${fmtT((S.mis.end - now()) / 1000)}</div>`
+      : st === 'engine' ? `<div class="d" style="color:var(--warn);margin-top:8px">Needs engine: ${ENGINES[m.eng].n} (Ship tab)</div>`
+      : wide('go:' + m.id, st === 'ok', st === 'busy' ? 'Another mission in flight' : 'Launch · ' + fmtT(G.missionTime(m)), m.cost);
+    openSheet(`<div class="d">${m.sub} · Real flight: ${m.real}</div><h3>${m.n}</h3><div class="reward">Reward: ${+G.rewardMinutes(m).toFixed(1)} min of production, +4% all output<br>${gotHTML(G.missionReward(m))}</div><div class="fact">${m.fact}</div>${actHtml}`);
+  } else if (kind === 'base') {
+    const b = BASES.find(x => x.st === id), x = STATIONS.find(s => s.id === id); if (!b || !x) return;
+    const q = G.stQuote(x.id), open = S.done[x.at];
+    openSheet(`<div class="d">${b.body} · ${b.au} AU · light time ${fmtT(b.au * 499)}</div><h3>${x.n}</h3><div class="d" style="color:var(--ok);margin:4px 0 8px">${open ? x.txt : 'Reach ' + MISSIONS.find(m => m.id === x.at).n + ' to build here'}</div>${segBar(q.lv, x.mods.length)}<div class="d" style="margin-top:6px">${q.lv ? 'Built: ' + x.mods.slice(0, q.lv).join(', ') : 'No modules built yet.'}</div>${open && !q.max ? wide('st:' + x.id, q.ok, 'Build ' + x.mods[q.lv], q.cost) : ''}`);
+  } else if (kind === 'tech') {
+    const t = TECH[id]; if (!t) return;
+    const st = G.techState(t.id);
+    const eff = Object.entries(t.eff).map(([k, v]) => k === 'slots' ? `+${v} crew berth${v > 1 ? 's' : ''}` : k === 'tap' ? `+${v} base tap, payload +10 s` : `+${Math.round(v * 100)}% ${({all:'all production', cr:'credits', metal:'metals', ice:'water ice', sci:'science', he3:'helium-3', am:'antimatter', mine:'mining', speed:'mission speed', power:'grid energy', voyage:'voyage speed', cheap:'discount', off:'offline output', colx:'colony bonus', crewx:'crew bonus'})[k] || k}`).join(', ');
+    openSheet(`<div class="d">Tier ${t.tier + 1} technology</div><h3>${t.n}</h3><p class="d">${t.d}</p>${eff ? `<div class="fact">${eff}</div>` : ''}${st === 'done' ? '<div class="tag" style="color:var(--ok);display:inline-block;margin-top:8px">Researched</div>' : wide('res:' + t.id, st === 'ok', st === 'locked' ? 'Locked' : 'Research', {sci:t.cost})}`);
+  } else if (kind === 'star') {
+    const sys = SYSTEMS.find(x => x.id === id); if (!sys) return;
+    ui.sys = sys.id;
+    openSheet(sysCard(sys));
   }
 }
 
@@ -1225,6 +1378,11 @@ const ACTIONS = {
   export:() => { const t = $('#io'); t.value = btoa(unescape(encodeURIComponent(JSON.stringify(S)))); t.select(); try { document.execCommand('copy'); toast('Save code copied'); } catch (e) {} },
   import:() => { try { const s = JSON.parse(decodeURIComponent(escape(atob($('#io').value.trim())))); if (s.v !== 1) throw 0; Cloud.forget(); Object.assign(S, newState(now()), s); toast('Save loaded'); save(); scheduleNotifs(); } catch (e) { toast('That code is not valid'); } },
   theme:v => { applyTheme(v); backdrop(); },
+  layout:v => { applyLayout(v); const info = LAYOUTS.find(x => x.id === curLayout); if (info) toast('Layout: ' + info.n); },
+  ckflip:() => { ui.ckOpen = !ui.ckOpen; },
+  jump:v => { const el = document.getElementById(v); if (el) el.scrollIntoView({behavior:'smooth', block:'start'}); },
+  doss:v => { showDossier(v); },
+  shclose:() => { closeSheet(); },
   notif:() => { toggleNotif(); },
   notiftest:() => { notifMsg = ''; if (sendNotif('Lagrange Idle', 'Notifications are working.', '', true)) toast(hasNative() ? 'Test arrives in 5 s. Leave the app to see it.' : 'Test notification sent'); },
   speed:v => { setSpeed(v); },
@@ -1244,13 +1402,17 @@ const ACTIONS = {
   gcloud:() => { ACTIONS.close(); Cloud.resolve(true); }, gdevice:() => { ACTIONS.close(); Cloud.resolve(false); }
 };
 function act(el, x, y) {
-  const [a, v] = el.getAttribute('data-a').split(':');
+  const raw = el.getAttribute('data-a'), ci = raw.indexOf(':');
+  const a = ci < 0 ? raw : raw.slice(0, ci), v = ci < 0 ? undefined : raw.slice(ci + 1);
   if (a === 'tap') {
     const r = G.tap(now()), f = document.createElement('div');
     f.className = 'float'; f.textContent = r.heavy ? 'Payload delivered' : '+' + fmt(r.got.cr);
     f.style.left = Math.min(x - 14, innerWidth - (r.heavy ? 140 : 70)) + 'px'; f.style.top = (y - 30) + 'px'; document.body.appendChild(f); setTimeout(() => f.remove(), 800);
     if (navigator.vibrate) navigator.vibrate(8);
-  } else ui.confirm = ACTIONS[a](v, ui.confirm) || null;
+  } else {
+    ui.confirm = ACTIONS[a](v, ui.confirm) || null;
+    if (['fac', 'go', 'st', 'res', 'voy'].includes(a) && $('#sheet') && $('#sheet').classList.contains('open')) closeSheet();
+  }
   drain(); render();
 }
 let sw = null, swipeAt = 0, swipeDir = 0;
@@ -1299,6 +1461,7 @@ function initSwipe() {
 }
 document.addEventListener('input', e => { if (e.target.id === 'faqq') { ui.faq = e.target.value; render(); } });
 document.addEventListener('click', e => {
+  if (e.target.id === 'sheet') { closeSheet(); return; }
   if (now() - swipeAt < 350 && e.target.closest('#view')) return;
   const el = e.target.closest('[data-a]');
   if (el) return act(el, e.clientX, e.clientY);
@@ -1307,11 +1470,12 @@ document.addEventListener('click', e => {
     const r = cv.getBoundingClientRect(), m = r.width / 2;
     let best = null, bd = 28;
     for (const s of SYSTEMS) { const [x, y] = starXY(s, m), d = Math.hypot(x - e.clientX + r.left, y - e.clientY + r.top); if (d < bd) { bd = d; best = s.id; } }
-    if (best) { ui.sys = best; render(); }
+    if (best) { ui.sys = best; if (curLayout === 'dossier') showDossier('star:' + best); render(); }
   }
 });
-/* Android back button: close dialog, else return to Base. Returns true when handled. */
+/* Android back button: close dialog or sheet, else return to Base. Returns true when handled. */
 window.gameBack = () => {
+  if ($('#sheet') && $('#sheet').classList.contains('open')) { closeSheet(); return true; }
   if ($('#modal').style.display === 'grid') { if (!Cloud.st.conflict) ACTIONS.close(); return true; }
   if (ui.tab !== 'base') { ui.tab = 'base'; render(); return true; }
   return false;
@@ -1371,6 +1535,7 @@ function loop() {
 document.addEventListener('visibilitychange', () => { if (document.hidden) window.gameSave(); else { Cloud.poll(); loop(); } });
 addEventListener('pagehide', save);
 applyTheme(curTheme, false);
+applyLayout(curLayout, false);
 backdrop();
 initSwipe();
 welcomeBack(G.offline(now()));
