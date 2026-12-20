@@ -3,6 +3,9 @@ const SAVE_KEY = 'starfall.save.v1';
 const THEME_KEY = 'lagrange.theme.v1';
 const NOTIF_KEY = 'lagrange.notif.v1';
 const VER_KEY = 'lagrange.version.v1';
+const INFO_KEY = 'lagrange.panelinfo.v1';
+let panelInfo = true;
+try { panelInfo = localStorage.getItem(INFO_KEY) !== '0'; } catch (e) {}
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const now = () => Date.now();
@@ -39,13 +42,31 @@ function applyTheme(id, persist = true) {
 
 let notifOn = false, notifMsg = '', notifTimer = null, notifVoyTimer = null, notifSkillTimer = null, lastNotifId = '';
 try { notifOn = localStorage.getItem(NOTIF_KEY) === '1'; } catch (e) {}
-const notifSupported = () => typeof Notification !== 'undefined';
-const notifPerm = () => notifSupported() ? Notification.permission : 'unsupported';
+/* In the Android app the phone itself shows the alert (Native bridge + Android alarms); in a browser the Notification API is used. */
+const hasNative = () => typeof Native !== 'undefined' && !!Native.schedule;
+const notifSupported = () => hasNative() || typeof Notification !== 'undefined';
+const notifPerm = () => hasNative() ? Native.notifState() : typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
 const notifActive = () => notifOn && notifPerm() === 'granted';
 const saveNotif = () => { try { localStorage.setItem(NOTIF_KEY, notifOn ? '1' : '0'); } catch (e) {} };
+function syncNative() {
+  if (!hasNative()) return;
+  const plan = {};
+  if (notifActive() && !(BETA_ON && gameSpeed !== 1)) {
+    if (S.mis) { const m = MISSIONS.find(m => m.id === S.mis.id); if (m) plan.mis = [S.mis.end, 'Lagrange Idle — Mission complete', `${m.n} reached. Time to plan the next one.`]; }
+    if (S.voy) { const y = SYSTEMS.find(x => x.id === S.voy.id); if (y) plan.voy = S.voy.ret ? [S.voy.end, 'Lagrange Idle — Ark returned', `Back at Sol from ${y.name} and ready to launch.`] : [S.voy.end, 'Lagrange Idle — Ark arrived', `${y.name} reached. Returning to Sol.`]; }
+    if (S.training && SKILL[S.training.id]) { const k = SKILL[S.training.id]; plan.skill = [S.training.end, 'Lagrange Idle — Skill trained', `${k.n} reached rank ${(S.skills[k.id] || 0) + 1} of ${k.max}.`]; }
+  }
+  for (const k of ['mis', 'voy', 'skill']) { try { if (plan[k]) Native.schedule(k, plan[k][1], plan[k][2], plan[k][0]); else Native.cancel(k); } catch (e) {} }
+}
+window.nativeNotifResult = r => {
+  if (r === 'granted') { notifOn = true; saveNotif(); notifMsg = ''; scheduleNotifs(); toast('Notifications on'); }
+  else { notifOn = false; saveNotif(); notifMsg = 'Notifications are blocked. Allow them for Lagrange Idle in Android Settings › Apps › Notifications.'; }
+  render();
+};
 function scheduleNotifs() {
   clearTimeout(notifTimer); clearTimeout(notifVoyTimer); clearTimeout(notifSkillTimer);
   notifTimer = notifVoyTimer = notifSkillTimer = null;
+  syncNative();
   if (!notifActive()) return;
   const t = now(), sp = BETA_ON ? gameSpeed : 1;
   if (S.mis) notifTimer = setTimeout(() => loop(), Math.max(0, (S.mis.end - t) / sp) + 150);
@@ -54,6 +75,11 @@ function scheduleNotifs() {
 }
 function sendNotif(title, body, tag, force = false, tab = 'map', sub = null) {
   if (!notifActive()) return false;
+  if (hasNative()) {
+    // Android shows it (alarm). A test is scheduled a few seconds ahead so you can leave the app first.
+    if (force) { try { Native.schedule('test', title, body, now() + 5000); return true; } catch (e) {} }
+    return false;
+  }
   if (!force && !document.hidden && document.hasFocus()) return false;
   if (tag && !force && lastNotifId === tag) return false;
   if (tag && !force) lastNotifId = tag;
@@ -69,6 +95,12 @@ function sendNotif(title, body, tag, force = false, tab = 'map', sub = null) {
 async function toggleNotif() {
   notifMsg = '';
   if (!notifSupported()) { notifMsg = 'System notifications are not supported in this browser.'; render(); return; }
+  if (hasNative() && !notifActive()) {
+    const st = Native.notifState();
+    if (st === 'granted') { window.nativeNotifResult('granted'); return; }
+    if (st === 'default') { Native.askNotify(); return; }
+    window.nativeNotifResult('denied'); return;
+  }
   if (notifActive()) {
     notifOn = false; saveNotif(); scheduleNotifs(); toast('Mission notifications off'); render(); return;
   }
@@ -100,14 +132,14 @@ let G = createGame(saved), S = G.S;
 let wiped = false;
 let savedAt = 0, saveFailed = false;
 function save() { if (!wiped) try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); savedAt = now(); saveFailed = false; } catch (e) { saveFailed = true; } }
-window.gameSave = () => { save(); Cloud.sync(); };
+window.gameSave = () => { save(); syncNative(); Cloud.sync(); };
 Cloud.init({
   read:() => ({savedAt: now(), state: S}),
   write:d => { if (d && d.state && d.state.v === 1) { Object.assign(S, newState(now()), d.state); save(); scheduleNotifs(); } },
   changed:() => { if (typeof render === 'function') { showConflict(); render(); } }
 });
 
-const ui = {guide:false, tab:'base', sub:{base:'fac', map:'mis', ship:'ship', lab:'tech', hq:'crew'}, mode:1, sys:null, branch:'p', skBranch:'ops', skSel:{}, confirm:null};
+const ui = {guide:false, tab:'base', sub:{base:'fac', map:'mis', ship:'ship', lab:'tech', hq:'crew', sys:'set'}, mode:1, sys:null, branch:'p', skBranch:'ops', skSel:{}, confirm:null};
 
 /* ---------- helpers ---------- */
 const rCol = k => `var(--r-${k},${RES[k].c})`;
@@ -117,8 +149,28 @@ const costHTML = c => G.free ? '<span class="cost"><span style="color:var(--warn
     `<span class="${S.res[k] >= v ? '' : 'no'}" style="${S.res[k] >= v ? 'color:' + rCol(k) : ''}">${fmt(v)} ${RES[k].s}</span>`).join('') + '</span>';
 const btn = (act, ok, label, cost) => `<button class="buy ${ok ? 'ok' : ''}" data-a="${act}"><strong>${label}</strong>${cost ? costHTML(cost) : ''}</button>`;
 const wide = (act, ok, label, cost) => `<button class="buy wide ${ok ? 'ok' : ''}" data-a="${act}"><strong>${label}</strong>${cost ? costHTML(cost) : ''}</button>`;
+const SUBI = { /* line icons for the sub-tabs (24 px grid) */
+  fac:'M3 21V10l6 4v-4l6 4V5h3v16zM3 21h18',
+  mine:'M12 3l6 3 3 6-3 6-6 3-6-3-3-6 3-6zM10 10h.01M14 13h.01M11 15h.01',
+  up:'M7 18l5-5 5 5M7 12l5-5 5 5',
+  mis:'M5 21V4M5 4h11l-2.5 4L16 12H5',
+  sol:'M4 19a8 8 0 0 1 16 0zM12 11V5l3.5 1.5L12 8M2 21.5h20',
+  star:'M12 3l2.6 6 6.4.6-4.9 4.2 1.5 6.3-5.6-3.2-5.6 3.2 1.5-6.3L3 9.6 9.4 9z',
+  ship:'M12 2c4 3 5 8 4 13H8C7 10 8 5 12 2zM8 15l-3 3M16 15l3 3M12 15v5',
+  ark:'M12 2l2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z',
+  tech:'M7 7h10v10H7zM10 10h4v4h-4zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4',
+  skill:'M12 5m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M6 19m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M18 19m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M12 7v5M12 12L6 17M12 12l6 5',
+  crew:'M9 8m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M3 20c0-3 3-5 6-5s6 2 6 5M17 6a3 3 0 0 1 0 6M18 15c2 .5 3 2.5 3 5',
+  era:'M20 12a8 8 0 1 1-3-6.2M20 4v5h-5',
+  ach:'M8 4h8v5a4 4 0 0 1-8 0zM8 6H4v1a3 3 0 0 0 4 3M16 6h4v1a3 3 0 0 1-4 3M12 13v4M8 21h8M10 17h4',
+  stat:'M5 20V10M12 20V4M19 20v-7',
+  set:'M4 7h10M18 7h2M4 17h2M10 17h10M14 5v4M6 15v4',
+  help:'M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0-18 0M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 1-1 1.7M12 17h.01'
+};
+const GEAR = 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z';
+const BACK_ICON = 'M15 18l-6-6 6-6';
 const subs = (tab, list) => '<div class="sub">' + list.map(([id, n, dot]) =>
-  `<button class="${ui.sub[tab] === id ? 'on' : ''}" data-a="sub:${id}">${n}${dot ? '<em class="dot"></em>' : ''}</button>`).join('') + '</div>';
+  `<button class="${ui.sub[tab] === id ? 'on' : ''}" data-a="sub:${id}">${SUBI[id] ? `<svg viewBox="0 0 24 24"><path d="${SUBI[id]}"/></svg>` : ''}<span>${n}</span>${dot ? '<em class="dot"></em>' : ''}</button>`).join('') + '</div>';
 const gotHTML = got => Object.entries(got).map(([k, v]) => `<span style="color:${rCol(k)}">+${fmt(v)} ${RES[k].s}</span>`).join(' · ');
 const seg = pin => `<div class="seg${pin ? ' pin' : ''}">${pin ? '<span class="d">Build amount</span>' : ''}` + [1, 10, 'max'].map(m => `<button class="${ui.mode === m ? 'on' : ''}" data-a="mode:${m}">×${m}</button>`).join('') + '</div>';
 const pct = x => (x * 100 < 10 ? (x * 100).toFixed(1) : Math.round(x * 100)) + '%';
@@ -131,10 +183,12 @@ const droneAlert = (free = droneFree()) => !!S.done.neo && G.idle() > 0 && free 
 const effName = {cr:'credits', metal:'metals', ice:'water ice', sci:'science', he3:'helium-3', am:'antimatter'};
 
 /* ---------- guides ---------- */
-const guideKey = () => ui.tab + '.' + ui.sub[ui.tab];
+const guideKey = () => (ui.tab === 'sys' ? 'hq' : ui.tab) + '.' + ui.sub[ui.tab]; /* the ⚙ panel keeps its old hq.* guide keys */
 function guideCard() {
-  const k = guideKey(), g = GUIDE[k], open = !S.seen[k] || ui.guide;
-  if (!open) return `<button class="about" data-a="about"><span>About this panel</span><span class="imp${g.imp}">${IMP[g.imp]}</span></button>`;
+  const k = guideKey(), g = GUIDE[k];
+  if (!panelInfo || !g) return '';
+  const open = !S.seen[k] || ui.guide;
+  if (!open) return `<div class="aboutrow"><button class="about" data-a="about" aria-label="About this panel">ⓘ Info</button></div>`;
   return `<div class="card guide"><div class="row"><div class="grow t">${g.n}</div><span class="tag imp${g.imp}">${IMP[g.imp]}</span></div><div class="d">${g.what}</div><div class="d"><b>How to use:</b> ${g.use}</div>${wide('gotit', true, 'Got it')}</div>`;
 }
 
@@ -250,6 +304,7 @@ function vMap() {
   const s = ui.sub.map;
   let h = subs('map', [['mis','Missions', MISSIONS.some(m => G.missionState(m) === 'ok')], ['sol','Bases', STATIONS.some(x => G.stQuote(x.id).ok)], ['star','Stars']]);
   if (s === 'mis') {
+    if (S.mis && MISSIONS.some(x => x.id === S.mis.id)) h += `<canvas class="map flight" data-map="flight" style="aspect-ratio:5/4"></canvas><div class="d" style="margin-bottom:8px">${flightNote(S.mis.id)}</div>`;
     const shown = MISSIONS.filter(m => !m.after || S.done[m.after] || S.done[m.id]);
     for (const m of [...shown].reverse()) {
       const st = G.missionState(m);
@@ -268,6 +323,7 @@ function vMap() {
       h += `<div class="card ${open ? '' : 'locked'}"><div class="row"><div class="grow"><div class="t">${x.n}</div><div class="d">${b.body} · ${b.au} AU · light from the Sun ${fmtT(b.au * 499)}</div></div><span class="tag">${q.lv} / ${x.mods.length}</span></div><div class="d" style="color:var(--ok)">${open ? x.txt : 'Reach ' + MISSIONS.find(m => m.id === x.at).n + ' to build here'}</div>${segBar(q.lv, x.mods.length)}${q.lv ? `<div class="d">Built: ${x.mods.slice(0, q.lv).join(', ')}</div>` : ''}${open && !q.max ? wide('st:' + x.id, q.ok, 'Build ' + x.mods[q.lv], q.cost) : ''}</div>`;
     }
   } else {
+    if (S.voy) h += `<canvas class="map flight" data-map="voyage" style="aspect-ratio:16/9"></canvas><div class="d" style="margin-bottom:8px">${S.voy.ret ? 'Return leg to Sol: the Ark flips halfway to decelerate back into home orbit before launching again.' : 'Brachistochrone flip-and-burn: accelerates, coasts, rotates 180° at midpoint, then brakes into orbit. Returns automatically at the same transit time.'}</div>`;
     h += '<canvas class="map" data-map="stars"></canvas><div class="d">Real stars around the Sun, seen from above the celestial equator. Rings mark 10, 20, 40 light-years (log scale). Tap a ringed star.</div>';
     const sys = SYSTEMS.find(x => x.id === ui.sys);
     if (sys) h += sysCard(sys);
@@ -281,11 +337,11 @@ function sysCard(sys) {
   let h = `<div class="card" style="border-color:var(--blue)"><div class="t">${sys.name}</div><div class="d">${sys.con} · ${sys.ly} light-years · ${sys.spec}</div><p class="d" style="margin:6px 0">${sys.note}</p>`;
   h += sys.planets.map(p => `<div class="d">● <b style="color:var(--text)">${p.n}</b> ${[p.m && (p.m > 100 ? (p.m / 317.8).toFixed(2) + ' Jupiter masses' : p.m + ' Earth masses'), p.r && p.r + ' Earth radii', p.p && 'year ' + (p.p > 1000 ? (p.p / 365.25).toFixed(1) + ' yr' : p.p + ' d')].filter(Boolean).join(' · ')}</div>`).join('');
   h += `<div class="fact">Colony bonus: +${8 * sys.planets.length}% all production per level.</div>`;
-  if (S.voy && S.voy.id === sys.id) h += bar((now() - S.voy.start) / (S.voy.end - S.voy.start)) + `<div class="d">Ark under way · ${fmtT((S.voy.end - now()) / 1000)}</div>`;
+  if (S.voy && S.voy.id === sys.id) h += bar((now() - S.voy.start) / (S.voy.end - S.voy.start)) + `<div class="d">${S.voy.ret ? 'Ark returning to Sol' : 'Ark outbound'} · ${fmtT((S.voy.end - now()) / 1000)}</div>`;
   else if (!G.arkReady()) h += '<div class="d" style="color:var(--warn);margin-top:8px">Build the Ark first (Ship › Interstellar).</div>';
   else if (S.ship.engine < 5) h += '<div class="d" style="color:var(--warn);margin-top:8px">Needs a fusion drive.</div>';
   else if (sys.ly > 1000 && S.ship.engine < 6) h += '<div class="d" style="color:var(--warn);margin-top:8px">Too far for fusion. Needs the antimatter drive.</div>';
-  else if (lv < 5) h += `<div class="d" style="margin-top:6px">Real trip at ${ENGINES[S.ship.engine].speed * 100}% c: ${fmt(v.years)} years</div>` + wide('voy:' + sys.id, !S.voy && G.can(v.cost), S.voy ? 'Ark is busy' : (lv ? 'Send reinforcements' : 'Send the Ark') + ' · ' + fmtT(v.sec), v.cost);
+  else if (lv < 5) h += `<div class="d" style="margin-top:6px">One-way at ${ENGINES[S.ship.engine].speed * 100}% c: ${fmt(v.years)} years · return leg takes ${fmtT(v.sec)}</div>` + wide('voy:' + sys.id, !S.voy && G.can(v.cost), S.voy ? (S.voy.ret ? 'Ark returning to Sol' : 'Ark is busy') : (lv ? 'Send reinforcements' : 'Send the Ark') + ' · ' + fmtT(v.sec) + ' each way', v.cost);
   return h + '</div>';
 }
 
@@ -480,9 +536,22 @@ function vLab(rt) {
 }
 
 /* ---------- HQ ---------- */
-function vHQ(rt) {
-  const s = ui.sub.hq, md = rt.md;
-  let h = subs('hq', [['crew','Crew'], ['era','Legacy'], ['ach','Awards'], ['stat','Stats'], ['set','Settings']]);
+function vContracts() {
+  const c = S.ct; if (!c) return '';
+  const d = new Date(); const toMid = (new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1) - d) / 1000;
+  const toMon = (new Date(d.getFullYear(), d.getMonth(), d.getDate() + (8 - (d.getDay() || 7))) - d) / 1000;
+  const card = (x, key) => {
+    const p = G.ctProg(x), rew = x.w ? '3 h of production' : '20 min of production';
+    return `<div class="card ${x.c ? 'done' : ''}"><div class="row"><div class="grow"><div class="t">${x.w ? '<span class="tag hit">Weekly</span> ' : ''}${esc(G.ctText(x))}</div><div class="d">${fmt(Math.min(p, x.g))} / ${fmt(x.g)} · Reward: ${rew}</div></div>${x.c ? '<span class="tag hit">Claimed</span>' : btn('ctc:' + key, !!x.done, 'Claim')}</div>${x.c ? '' : bar(Math.min(1, p / x.g))}</div>`;
+  };
+  let h = `<h2>Daily contracts<span>new in ${fmtT(toMid)}</span></h2>` + c.day.map((x, i) => card(x, i)).join('');
+  if (c.wk) h += `<h2>Weekly contract<span>new in ${fmtT(toMon)}</span></h2>` + card(c.wk, 'w');
+  return h + '<div class="d" style="margin:2px 0 10px">No streaks and no penalties. Finished contracts you forget to claim are collected automatically at the reset. Unfinished ones are replaced.</div>';
+}
+function vHQ(rt, tab = 'hq') {
+  const s = ui.sub[tab], md = rt.md;
+  let h = subs(tab, tab === 'sys' ? [['set','Settings'], ['stat','Stats'], ['help','Help']]
+    : [['crew','Crew', (S.crew.length < md.slots && G.can(G.recruitCost()))], ['era','Legacy'], ['ach','Goals', CONTRACTS_ON && G.ctReady()]]);
   if (s === 'crew') {
     if (!S.done.leo) return h + '<div class="card"><div class="d">Reach Low Earth Orbit to start recruiting astronauts.</div></div>';
     const ws = G.rarityWeights(md), wtot = ws.reduce((a, b) => a + b, 0);
@@ -504,20 +573,34 @@ function vHQ(rt) {
       h += `<div class="card"><div class="row"><div class="n">${lv}</div><div class="grow"><div class="t">${p.n}</div><div class="d">${p.d}</div></div>${lv >= p.max ? '<span class="tag">Max</span>' : btn('perk:' + p.id, G.free || S.lpFree >= G.perkCost(p), G.free ? 'Free' : G.perkCost(p) + ' Legacy')}</div></div>`;
     }
   } else if (s === 'ach') {
+    if (CONTRACTS_ON) h += vContracts();
     const n = Object.keys(S.ach).length;
     h += `<h2>Awards<span>${n} / ${ACH.length} · +${n}% production</span></h2>${ACH.map(a => `<div class="card ach ${S.ach[a.id] ? 'done' : ''}"><div class="row"><div class="grow"><div class="t">${a.n}</div><div class="d">${a.d}</div></div>${S.ach[a.id] ? '<span class="tag" style="color:var(--ok)">Earned</span>' : ''}</div></div>`).join('')}`;
   } else if (s === 'stat') {
     h += vStats(rt);
+  } else if (s === 'help') {
+    h += vHelp();
   } else {
     h += themeCard() + notifCard() + (BETA_ON ? betaCard() : '') + cloudCard();
     h += `<div class="card"><div class="t">Auto-save ${saveFailed ? '⚠' : '✓'}</div><div class="d">${saveFailed ? 'This device is blocking storage, so progress is not being kept.' : 'Saved on this device every 5 seconds and when you leave the app. Last save ' + (savedAt ? fmtT((now() - savedAt) / 1000) + ' ago.' : 'not yet.')}</div></div>`;
-    h += '<h2>Panel guide</h2>' + Object.values(GUIDE).map(g => `<div class="card"><div class="row"><div class="grow t">${g.n}</div><span class="tag imp${g.imp}">${IMP[g.imp]}</span></div><div class="d">${g.what}</div></div>`).join('');
-    h += `<div class="card"><div class="row"><div class="grow"><div class="t">Statistics</div><div class="d">Era ${S.eras + 1} · ${S.taps.toLocaleString()} taps · Offline ${Math.round(md.offline * 100)}% up to ${md.capH}h</div></div>${btn('sub:stat', true, 'Open')}</div></div>`;
+    h += `<div class="card"><div class="row"><div class="grow"><div class="t">Panel info</div><div class="d">Show the ⓘ Info helper button on each panel. Help stays available anytime.</div></div>${btn('pinfo', panelInfo, panelInfo ? 'On' : 'Off')}</div></div>`;
     h += `<div class="card"><div class="row"><div class="grow"><div class="t">Version ${esc(APP_VERSION)}</div><div class="d">${esc(CHANGELOG[0].title)}</div></div>${btn('changelog', true, 'What’s new')}</div></div>`;
     h += `<div class="card"><div class="t">Back up your save</div><div class="d">Copy this code somewhere safe. To restore, paste a code and tap Load.</div><textarea id="io" spellcheck="false" placeholder="Save code"></textarea>${wide('export', true, 'Show my save code')}${wide('import', true, 'Load pasted code')}</div>`;
     h += `<div class="card">${wide('wipe', false, ui.confirm === 'wipe' ? 'Tap again to erase everything' : 'Erase save and restart')}</div>`;
     h += '<div class="card"><div class="t">Data sources</div><div class="d">Stars: HYG Database v4.1 (CC BY-SA 4.0). Exoplanets: Open Exoplanet Catalogue (MIT); Barnard’s Star planets from Basant et al. 2025. Flight times, costs and crew are simplified for play. Independent fan project, not affiliated with or endorsed by NASA.</div></div>';
   }
+  return h;
+}
+function vHelp() {
+  const q = (ui.faq || '').trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
+  const items = FAQ.map((f, i) => ({id: i, c: f[0], q: f[1], a: f[2]}));
+  for (const [k, g] of Object.entries(GUIDE)) items.push({id: k, c: 'Panels', q: g.n, a: g.what + ' ' + g.use});
+  const hit = items.filter(it => words.every(w => (it.c + ' ' + it.q + ' ' + it.a).toLowerCase().includes(w)));
+  let h = `<input id="faqq" class="faq" type="text" value="${esc(ui.faq || '')}" placeholder="Search help: offline, skills, legacy…" autocomplete="off" spellcheck="false" enterkeyhint="search">`;
+  if (!hit.length) return h + '<div class="card"><div class="d">Nothing found. Try one word, such as “crew”, “offline” or “mission”.</div></div>';
+  const card = it => { const open = words.length ? hit.length <= 8 : ui.faqOpen === it.id; return `<div class="card faqi ${open ? 'open' : ''}"><button class="faqq" data-a="faqo:${it.id}"><span class="grow t">${esc(it.q)}</span>${words.length ? `<span class="tag">${it.c}</span>` : ''}<i>${open ? '−' : '+'}</i></button>${open ? `<div class="d faqa">${esc(it.a)}</div>` : ''}</div>`; };
+  if (words.length) return h + `<div class="d" style="margin:2px 0 8px">${hit.length} result${hit.length > 1 ? 's' : ''}</div>` + hit.map(card).join('');
+  for (const c of [...new Set(items.map(x => x.c))]) h += `<h2>${c}</h2>` + hit.filter(x => x.c === c).map(card).join('');
   return h;
 }
 function vStats(rt) {
@@ -572,7 +655,7 @@ function vStats(rt) {
   const colLevels = Object.values(S.col).reduce((a, b) => a + b, 0);
   const avgCrew = S.crew.length ? (S.crew.reduce((a, c) => a + c.lv, 0) / S.crew.length).toFixed(1) : '—';
   const flight = S.mis ? `${MISSIONS.find(m => m.id === S.mis.id).n} <small>${fmtT((S.mis.end - t) / 1000)}</small>`
-    : S.voy ? `Ark → ${SYSTEMS.find(x => x.id === S.voy.id).name} <small>${fmtT((S.voy.end - t) / 1000)}</small>` : 'None';
+    : S.voy ? (S.voy.ret ? `Ark ← ${SYSTEMS.find(x => x.id === S.voy.id).name}` : `Ark → ${SYSTEMS.find(x => x.id === S.voy.id).name}`) + ` <small>${fmtT((S.voy.end - t) / 1000)}</small>` : 'None';
 
   let h = `<div class="kpis">
     <div class="kpi"><small>Time played</small><b>${fmtT(played)}</b><span>Era ${S.eras + 1} · ${fmtT(eraSec)} this era</span></div>
@@ -710,7 +793,7 @@ function notifCard() {
   const sup = notifSupported(), perm = notifPerm(), on = notifActive();
   let h = `<div class="card"><div class="row"><div class="grow"><div class="t">Notifications</div><div class="d">System alert when a mission, Ark voyage, or skill training finishes in the background.</div></div><span class="tag" style="color:${on ? 'var(--ok)' : 'var(--mute)'}">${!sup ? 'Unavailable' : on ? 'On' : 'Off'}</span></div>`;
   if (!sup) h += '<div class="d" style="margin-top:6px">Not supported in this browser.</div>';
-  else if (perm === 'denied') h += '<div class="d" style="color:var(--warn);margin-top:6px">Blocked by browser settings. Allow notifications for this site (or open the app in its own tab).</div>';
+  else if (perm === 'denied') h += `<div class="d" style="color:var(--warn);margin-top:6px">${hasNative() ? 'Blocked. Allow notifications for Lagrange Idle in Android Settings › Apps › Notifications, then turn them on here.' : 'Blocked by browser settings. Allow notifications for this site (or open the app in its own tab).'}</div>`;
   else {
     h += wide('notif', !on, on ? 'Disable notifications' : 'Enable notifications');
     if (on) h += wide('notiftest', true, 'Send test notification');
@@ -956,7 +1039,7 @@ function drawStars(cv) {
     c.fillStyle = SPC[s.spec[0]] || '#ff9d7a'; c.beginPath(); c.arc(x, y, 3, 0, 7); c.fill();
     c.strokeStyle = S.col[s.id] ? TC.ok : sel ? TC.acc : TC.blue; c.lineWidth = sel ? 2 : 1; c.beginPath(); c.arc(x, y, 7, 0, 7); c.stroke(); c.lineWidth = 1;
     if (sel || S.col[s.id] || s.ly < 9) { c.fillStyle = TC.text; c.fillText(s.name, x, y - 10); }
-    if (S.voy && S.voy.id === s.id) { const p = Math.min(1, (now() - S.voy.start) / (S.voy.end - S.voy.start)); c.strokeStyle = TC.acc; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(m, m); c.lineTo(x, y); c.stroke(); c.setLineDash([]); c.fillStyle = TC.acc; c.beginPath(); c.arc(m + (x - m) * p, m + (y - m) * p, 4, 0, 7); c.fill(); }
+    if (S.voy && S.voy.id === s.id) { const p = Math.min(1, (now() - S.voy.start) / (S.voy.end - S.voy.start)), f = S.voy.ret ? 1 - p : p; c.strokeStyle = S.voy.ret ? TC.ok : TC.acc; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(m, m); c.lineTo(x, y); c.stroke(); c.setLineDash([]); c.fillStyle = S.voy.ret ? TC.ok : TC.acc; c.beginPath(); c.arc(m + (x - m) * f, m + (y - m) * f, 4, 0, 7); c.fill(); }
   }
 }
 
@@ -969,7 +1052,8 @@ function morph(from, to) {
     else if (o.nodeName !== n.nodeName) from.replaceChild(n.cloneNode(true), o);
     else if (n.nodeType === 3) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; }
     else if (o.nodeName === 'TEXTAREA') continue;
-    else if (o.nodeName === 'CANVAS' || o.nodeName === 'INPUT') continue;
+    else if (o.nodeName === 'CANVAS') { if (o.getAttribute('data-map') !== n.getAttribute('data-map')) from.replaceChild(n.cloneNode(true), o); continue; }
+    else if (o.nodeName === 'INPUT') continue;
     else {
       for (const at of [...o.attributes]) if (!n.hasAttribute(at.name)) o.removeAttribute(at.name);
       for (const at of n.attributes) if (o.getAttribute(at.name) !== at.value) o.setAttribute(at.name, at.value);
@@ -985,10 +1069,10 @@ const ICONS = {
   map:['Map','M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M2 12c0-6 20-6 20 0s-20 6-20 0M19 6h.01'],
   ship:['Ship','M12 2c4 3 5 8 4 13H8C7 10 8 5 12 2zM8 12l-4 4v3l4-3M16 12l4 4v3l-4-3M10 18v3M14 18v3M12 9h.01'],
   lab:['Lab','M9 3h6M10 3v6L4 19a2 2 0 0 0 2 3h12a2 2 0 0 0 2-3L14 9V3M7 15h10'],
-  hq:['HQ','M12 8m-4 0a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21c0-4 4-6 8-6s8 2 8 6']
+  hq:['HQ','M9 8m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M3 20c0-3 2.8-5.5 6-5.5s6 2.5 6 5.5M16 6.2a2.8 2.8 0 0 1 0 5.3M17.5 14.8c2 .5 3.5 2.4 3.5 5.2']
 };
 const TABS = Object.keys(ICONS);
-const VIEWS = {base:vBase, map:vMap, ship:vShip, lab:vLab, hq:vHQ};
+const VIEWS = {base:vBase, map:vMap, ship:vShip, lab:vLab, hq:rt => vHQ(rt, 'hq'), sys:rt => vHQ(rt, 'sys')};
 
 function launchButton(rt) {
   const c = G.charge(now()), ready = c >= 1, cd = G.payloadCd();
@@ -997,20 +1081,36 @@ function launchButton(rt) {
   return `<button class="launch ${ready ? 'ready' : ''}" data-a="tap"><i style="width:${(c * 100).toFixed(0)}%"></i><span>${ready ? 'LAUNCH PAYLOAD' : 'LAUNCH'}</span><small>${top} · ${sub}</small></button>`;
 }
 function render() {
+  if (CONTRACTS_ON) G.ctUpdate(now());
   const rt = G.rates();
   const show = ['cr','metal','ice','sci','he3','am'].filter(k => k === 'cr' || k === 'sci' || S.life[k] > 0 || (k === 'metal' && S.done.leo) || (k === 'ice' && S.done.leo));
+  const betaTag = BETA_ON ? [gameSpeed !== 1 && '×' + gameSpeed, G.free && 'FREE'].filter(Boolean).join(' · ') : '';
+  const inSys = ui.tab === 'sys';
+  const topLeft = inSys
+    ? `<button class="topback" data-a="sysback" aria-label="Back"><svg viewBox="0 0 24 24"><path d="${BACK_ICON}"/></svg><span>Back</span></button>`
+    : `<div class="brand">Lagrange Idle${betaTag ? ` <em>${betaTag}</em>` : ''}</div>`;
+  const topRight = `<div class="topacts">` +
+    `<button class="topbtn ${inSys && ui.sub.sys === 'help' ? 'on' : ''}" data-a="helpgo" aria-label="Help and FAQ" title="Help"><svg viewBox="0 0 24 24"><path d="${SUBI.help}"/></svg></button>` +
+    `<button class="topbtn ${inSys && ui.sub.sys !== 'help' ? 'on' : ''}" data-a="gear" aria-label="Settings and Stats" title="Settings"><svg viewBox="0 0 24 24"><path d="${GEAR}"/></svg></button>` +
+    `</div>`;
+  paint($('#topbar'), topLeft + topRight);
   paint($('#res'), show.map(k => `<div class="r"><small style="color:${rCol(k)}">${RES[k].n}</small><b>${fmt(S.res[k])}</b><i>+${fmt(rt.r[k])}/s</i></div>`).join(''));
   const fly = S.mis ? `<small>Mission</small>${fmtT((S.mis.end - now()) / 1000)}`
     : S.training ? `<small>Skill</small>${fmtT((S.training.end - now()) / 1000)}` : '';
-  const betaTag = BETA_ON ? [gameSpeed !== 1 && '×' + gameSpeed, G.free && 'FREE'].filter(Boolean).join(' · ') : '';
-  paint($('#goal'), `<b>NEXT${betaTag ? ' · ' + betaTag : ''}</b><span>${G.objective()}</span><em>${S.boost > now() ? '<small>Flare</small>×2' : fly}</em>`);
+  paint($('#goal'), `<b>NEXT</b><span>${G.objective()}</span><em>${S.boost > now() ? '<small>Flare</small>×2' : fly}</em>`);
   paint($('#dock'), ui.tab === 'base' ? launchButton(rt) : '');
   document.body.classList.toggle('docked', ui.tab === 'base');
+  // dots: something you can do here right now. Repeatable purchases (ship modules, base modules) only count when comfortably affordable.
+  const easy = c => G.can(c) && Object.keys(c).every(k => c[k] <= (S.res[k] || 0) * 0.25);
+  const arkNow = ARK[S.ark], md0 = G.mods();
   const dots = {
-    base: G.upgradesAvailable().some(u => G.can(u.cost)) || droneAlert(),
-    map: MISSIONS.some(m => G.missionState(m) === 'ok'),
-    ship: !!(G.engineNext() && S.tech[G.engineNext().tech] && G.can(G.engineNext().cost)),
-    lab: Object.keys(TECH).some(id => G.techState(id) === 'ok') || (!S.training && G.skillAnyReady()), hq:false};
+    base: G.upgradesAvailable().some(u => G.can(u.cost)) || droneAlert() || FAC.some(f => !S.fac[f.id] && G.zoneOpen(f.z) && G.facQuote(f.id, 1).ok),
+    map: MISSIONS.some(m => G.missionState(m) === 'ok') || STATIONS.some(x => { const q = G.stQuote(x.id); return q.ok && easy(q.cost); }) ||
+      (G.arkReady() && !S.voy && S.ship.engine >= 5 && SYSTEMS.some(y => { const v = G.voyageInfo(y); return v.lv < 5 && (y.ly <= 1000 || S.ship.engine >= 6) && G.can(v.cost); })),
+    ship: !!(G.engineNext() && S.tech[G.engineNext().tech] && G.can(G.engineNext().cost)) || MODULES.some(m => { const q = G.modQuote(m.id); return q.ok && easy(q.cost); }) ||
+      !!(arkNow && S.done.helio && (!arkNow.tech || S.tech[arkNow.tech]) && G.can(arkNow.cost)),
+    lab: Object.keys(TECH).some(id => G.techState(id) === 'ok') || (!S.training && G.skillAnyReady()),
+    hq: (S.crew.length < md0.slots && G.can(G.recruitCost())) || PERKS.some(p => (S.perks[p.id] || 0) < p.max && S.lpFree >= G.perkCost(p)) || (CONTRACTS_ON && G.ctReady())};
   paint($('#nav'), Object.entries(ICONS).map(([id, [n, d]]) => `<button class="${ui.tab === id ? 'on' : ''}" data-a="tab:${id}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg>${n}${dots[id] ? '<em class="dot"></em>' : ''}</button>`).join(''));
   const view = $('#view'), key = ui.tab + ui.sub[ui.tab];
   // the guide goes under the sub-tab bar
@@ -1022,8 +1122,10 @@ function render() {
     view.classList.remove('slide-l', 'slide-r');
     if (swipeDir) { void view.offsetWidth; view.classList.add(swipeDir > 0 ? 'slide-l' : 'slide-r'); swipeDir = 0; }
   } else paint(view, html);
-  const cv = view.querySelector('canvas');
-  if (cv) (cv.getAttribute('data-map') === 'solar' ? drawSolar : drawStars)(cv);
+  for (const cv of view.querySelectorAll('canvas')) {
+    const k = cv.getAttribute('data-map');
+    (k === 'solar' ? drawSolar : k === 'stars' ? drawStars : drawFlight)(cv);
+  }
 }
 
 /* ---------- feedback ---------- */
@@ -1047,21 +1149,18 @@ function modal(html, onShow) {
   else openModal(item);
 }
 function markVersion() { try { localStorage.setItem(VER_KEY, APP_VERSION); } catch (e) {} }
-function showChangelog(all = false, prev = null) {
+function showChangelog() {
   if (!CHANGELOG.length) return;
-  let entries;
-  if (all) entries = CHANGELOG;
-  else {
-    const idx = prev ? CHANGELOG.findIndex(e => e.v === prev) : -1;
-    entries = idx > 0 ? CHANGELOG.slice(0, Math.min(idx, 3)) : [CHANGELOG[0]];
-  }
-  const latest = entries[0];
-  const body = entries.map(e =>
-    (entries.length > 1 ? `<div class="cl-head">v${esc(e.v)} · ${esc(e.title)}</div>` : '') +
-    `<ul class="cl-list">${e.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`
-  ).join('');
-  const sub = entries.length === 1 ? `<div class="d">${esc(latest.title)}</div>` : '';
-  const html = `<div class="cl-ver"><span class="tag" style="color:var(--acc)">v${esc(APP_VERSION)}</span></div><h3>${all ? 'Release notes' : 'What’s new'}</h3>${sub}${body}`;
+  const latest = CHANGELOG[0], prev = CHANGELOG.slice(1);
+  const latestBody = `<div class="d">${esc(latest.title)}</div><ul class="cl-list">${latest.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
+  const prevHtml = prev.length
+    ? `<button class="buy wide cl-toggle" data-a="clhist" data-n="${prev.length}">Previous versions (${prev.length})</button>` +
+      `<div class="cl-prev">${prev.map((e, i) =>
+        `<details class="cl-old"${i === 0 ? ' open' : ''}><summary><b>v${esc(e.v)}</b><span>${esc(e.title)}</span></summary>` +
+        `<ul class="cl-list">${e.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>`
+      ).join('')}</div>`
+    : '';
+  const html = `<div class="cl-ver"><span class="tag" style="color:var(--acc)">v${esc(latest.v)}</span></div><h3>What’s new</h3>${latestBody}${prevHtml}`;
   modal(html, markVersion);
 }
 function checkUpdate() {
@@ -1069,7 +1168,7 @@ function checkUpdate() {
   try { prev = localStorage.getItem(VER_KEY); } catch (e) { return; }
   if (fresh) { markVersion(); return; }
   if (prev === APP_VERSION || Cloud.st.conflict) return;
-  showChangelog(false, prev);
+  showChangelog();
 }
 function drain() {
   for (const e of G.events) {
@@ -1084,8 +1183,14 @@ function drain() {
       const s = SYSTEMS.find(s => s.id === e.msg);
       const nt = Object.keys(S.col).length === 1 ? Object.values(TECH).filter(t => t.req === 'col' && !S.tech[t.id]) : [];
       const lab = nt.length ? `<p class="d">Lab unlocked: <b style="color:var(--ok)">${nt.map(t => t.n).join(', ')}</b></p>` : '';
-      modal(`<h3>${s.name}</h3><p>The Ark has arrived, ${s.ly} light-years from home. Colony level ${S.col[s.id]}.</p><p>+${8 * s.planets.length}% all production per level</p>${lab}`);
-      sendNotif('Lagrange Idle — Ark arrived', `${s.name} reached (colony level ${S.col[s.id]}).`, `col-${S.eras}-${s.id}-${S.col[s.id]}`);
+      const retNote = S.voy && S.voy.ret && S.voy.id === s.id ? `<p class="d">The Ark is returning to Sol (${fmtT((S.voy.end - now()) / 1000)}) before its next launch.</p>` : '';
+      modal(`<h3>${s.name}</h3><p>The Ark has arrived, ${s.ly} light-years from home. Colony level ${S.col[s.id]}.</p><p>+${8 * s.planets.length}% all production per level</p>${lab}${retNote}`);
+      sendNotif('Lagrange Idle — Ark arrived', `${s.name} reached (colony level ${S.col[s.id]}). Returning to Sol.`, `col-${S.eras}-${s.id}-${S.col[s.id]}`);
+      scheduleNotifs();
+    } else if (e.type === 'arkback') {
+      const s = e.msg ? SYSTEMS.find(x => x.id === e.msg) : null;
+      toast(`Ark returned to Sol${s ? ' from ' + s.name : ''}`, 'big');
+      sendNotif('Lagrange Idle — Ark returned', `Back at Sol${s ? ' from ' + s.name : ''} and ready for its next voyage.`, `ark-ret-${S.eras}-${Date.now()}`);
       scheduleNotifs();
     } else if (e.type === 'skill') {
       const s = SKILL[e.msg];
@@ -1108,6 +1213,7 @@ const ACTIONS = {
   sys:v => { ui.sys = v; $('#view').scrollTop = 0; },
   fac:v => G.buyFac(v, ui.mode), up:v => G.buyUp(v), drone:() => G.buyDrone(ui.mode), add:v => G.assign(v, 1), rm:v => G.assign(v, -1), auto:() => G.autoFill(),
   go:v => { if (G.launch(v, now())) { toast('Liftoff!'); scheduleNotifs(); } }, eng:() => G.upgradeEngine(), mod:v => G.buyMod(v), st:v => G.buildStation(v), ark:() => G.buildArk(),
+  ctc:v => { const got = G.ctClaim(v); if (!got) return; toast('Contract complete: ' + Object.entries(got).slice(0, 3).map(([k, x]) => `+${fmt(x)} ${RES[k].s}`).join(' '), 'big'); save(); return true; },
   voy:v => { if (G.depart(v, now())) { toast('The Ark is under way'); scheduleNotifs(); } }, res:v => G.research(v), rep:() => G.buyRepeat(),
   skbuy:v => { if (G.unlockSkill(v)) save(); },
   sktrain:v => { const sw = !!(S.training && now() < S.training.end); if (G.startSkill(v, now())) { toast(`${sw ? 'Switched to' : 'Training'}: ${SKILL[v].n}`); save(); scheduleNotifs(); } },
@@ -1120,12 +1226,18 @@ const ACTIONS = {
   import:() => { try { const s = JSON.parse(decodeURIComponent(escape(atob($('#io').value.trim())))); if (s.v !== 1) throw 0; Cloud.forget(); Object.assign(S, newState(now()), s); toast('Save loaded'); save(); scheduleNotifs(); } catch (e) { toast('That code is not valid'); } },
   theme:v => { applyTheme(v); backdrop(); },
   notif:() => { toggleNotif(); },
-  notiftest:() => { notifMsg = ''; if (sendNotif('Lagrange Idle', 'Mission notifications are active.', '', true)) toast('Test notification sent'); },
+  notiftest:() => { notifMsg = ''; if (sendNotif('Lagrange Idle', 'Notifications are working.', '', true)) toast(hasNative() ? 'Test arrives in 5 s. Leave the app to see it.' : 'Test notification sent'); },
   speed:v => { setSpeed(v); },
   free:() => { toggleFree(); },
   preset:(v, c) => { if (!BETA_ON) return; if (c === 'p:' + v) loadPreset(v); else return 'p:' + v; },
-  changelog:() => { showChangelog(true); },
+  changelog:() => { showChangelog(); },
+  clhist:() => { const p = $('#modal .cl-prev'), b = $('#modal .cl-toggle'); if (!p || !b) return; const open = p.classList.toggle('open'); b.classList.toggle('open', open); b.textContent = open ? 'Hide previous versions' : `Previous versions (${b.getAttribute('data-n')})`; },
   close:() => { if (modalQ.length && !Cloud.st.conflict) openModal(modalQ.shift()); else $('#modal').style.display = 'none'; },
+  pinfo:() => { panelInfo = !panelInfo; try { localStorage.setItem(INFO_KEY, panelInfo ? '1' : '0'); } catch (e) {} },
+  helpgo:() => { if (ui.tab === 'sys' && ui.sub.sys === 'help') ui.tab = ui.back || 'base'; else { if (ui.tab !== 'sys') ui.back = ui.tab; ui.tab = 'sys'; ui.sub.sys = 'help'; } ui.confirm = null; },
+  gear:() => { if (ui.tab === 'sys' && ui.sub.sys !== 'help') ui.tab = ui.back || 'base'; else { if (ui.tab !== 'sys') ui.back = ui.tab; ui.tab = 'sys'; ui.sub.sys = 'set'; } ui.confirm = null; },
+  sysback:() => { ui.tab = ui.back || 'base'; ui.confirm = null; },
+  faqo:v => { ui.faqOpen = String(ui.faqOpen) === v ? null : (isNaN(v) ? v : +v); },
   about:() => { ui.guide = true; }, gotit:() => { S.seen[guideKey()] = 1; ui.guide = false; },
   gin:() => { Cloud.signIn(); }, gopen:() => Cloud.openPage(), gcancel:() => Cloud.cancel(), gsync:() => { Cloud.sync(); }, gout:() => Cloud.signOut(),
   gconf:() => { const id = $('#gid').value.trim(), secret = $('#gsecret').value.trim(); if (id && secret) Cloud.configure(id, secret); else toast('Paste both values'); },
@@ -1175,7 +1287,7 @@ function initSwipe() {
     clear();
     if (dt > 900 || Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.3) return;
     const i = TABS.indexOf(ui.tab), next = i + (dx < 0 ? 1 : -1);
-    if (next < 0 || next >= TABS.length) return;
+    if (i < 0 || next < 0 || next >= TABS.length) return;
     swipeDir = dx < 0 ? 1 : -1;
     swipeAt = now();
     ui.tab = TABS[next];
@@ -1185,6 +1297,7 @@ function initSwipe() {
   addEventListener('pointercancel', e => { if (sw && sw.id === e.pointerId) clear(); });
   addEventListener('blur', clear);
 }
+document.addEventListener('input', e => { if (e.target.id === 'faqq') { ui.faq = e.target.value; render(); } });
 document.addEventListener('click', e => {
   if (now() - swipeAt < 350 && e.target.closest('#view')) return;
   const el = e.target.closest('[data-a]');

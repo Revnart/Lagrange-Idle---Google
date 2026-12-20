@@ -5,11 +5,39 @@ const GOOGLE_CLIENT = {id:'', secret:''};
 /* Beta testing tools (game speed, free purchases & preset saves in HQ › Settings).
    Set to false before the final release. */
 const BETA_TOOLS = true;
+/* Daily and weekly contracts (HQ › Goals). Test feature: set to false to hide it. */
+const CONTRACTS_ON = true;
 
 /* Current version & release notes shown once after an update.
    Bump APP_VERSION and prepend a new entry in CHANGELOG for each release. */
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.8.0';
 const CHANGELOG = [
+  {v:'1.8.0', title:'Flights and a roomier menu', items:[
+    'Flight animations. Map › Missions shows your mission in flight: the Solar System trajectory with real gravity assists (Jupiter, Saturn, Uranus, Venus, Mars, the Moon), and ascent and orbit scenes for the first missions.',
+    'Ark voyages animate a flip-and-burn flight in Map › Stars: burn, coast, turn the ship end over end, then brake with a retro burn. Speed, distance and phase are shown live.',
+    'Settings, Help and Stats moved under the new ⚙ icon at the top right. HQ keeps Crew, Legacy and Goals, so there is room for new features.',
+    'Every sub-tab now has an icon above its name. The red dot on a sub-tab shows what is ready there.'
+  ]},
+  {v:'1.7.0', title:'Contracts (test)', items:[
+    'New contracts in HQ › Goals: 3 daily and 1 weekly task, drawn at random from tasks that suit your stage (tap, catch signals, build, research, earn and more).',
+    'Rewards are production time (20 minutes daily, 3 hours weekly), so they scale with your income. There are no streaks and no penalties. Finished contracts you forget to claim are collected automatically at the daily and weekly reset.',
+    'This is a test. Tell us if you like it.'
+  ]},
+  {v:'1.6.1', title:'Real notifications', items:[
+    'Android notifications now work when the app is closed: mission complete, Ark arrival and skill training finished. Turn them on in HQ › Settings. Android may ask for permission, and may delay an alert by a few minutes to save battery. Alerts set before a phone restart are lost.',
+    'The bottom menu dots now also show for new facilities, base modules, ship systems, Ark stages, voyages, recruiting and Legacy perks you can afford.'
+  ]},
+  {v:'1.6.0', title:'Economy rebalance', items:[
+    'Prices of Base upgrades, launch upgrades and base modules now follow your income: each costs about 30 minutes to several hours of the income you have when it unlocks, instead of a few seconds.',
+    'Bonuses are smaller: most Base upgrades and base modules give about 30% less than before. Ship hull, reactor, laser comms and cargo bay bonuses are lower and the modules cost 5x more.',
+    'Facility upgrades of the 2nd, 3rd and 5th tier cost more, so they can no longer be bought the moment they appear.',
+    'Missions, facilities and the Ark are dearer overall. A first interstellar voyage now takes roughly 5 to 6 days of active play, or about 3 weeks when you check in a few times a day.',
+    'Progress you already have is kept. Anything not yet bought is repriced.'
+  ]},
+  {v:'1.5.1', title:'Help & Panel Info', items:[
+    'New HQ › Help page with a searchable FAQ covering every part of the game.',
+    'The “About this panel” banner is now a small ⓘ Info button, and Settings has a switch to hide panel info completely.'
+  ]},
   {v:'1.5.0', title:'Base Expansion', items:[
     'Added 81 new upgrades in Base › Upgrades across the entire pre-interstellar progression from Earth to the Heliopause (146 total, up from 65).',
     'Every facility now has 2 extra ×2 upgrade tiers (unlocking at 10 and 100 built) to fill the long gaps between 1, 25 and 60.',

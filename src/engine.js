@@ -18,7 +18,8 @@ FAC.forEach(f => {
   const zm = FACUP_Z[ZONES.findIndex(z => z.id === f.z)] || 1;
   f.up.forEach((n, i) => {
     const mul = i === 4 ? Math.max(FACUP_M[i] * zm, Math.pow(f.g, 96)) : FACUP_M[i] * zm;
-    const cost = {}; for (const k in f.cost) cost[k] = Math.round(f.cost[k] * mul);
+    let cost = {}; for (const k in f.cost) cost[k] = Math.round(f.cost[k] * mul);
+    cost = priceUp(f.id + '_' + i, cost, UPT.fac[i]);
     FACUP.push({id:f.id+'_'+i, fac:f.id, n, need:FACUP_N[i], cost});
   });
 });
@@ -28,7 +29,7 @@ const TAPUP = [
   ['t6','Orbital skyhook',{cr:5e10,metal:8e7,ice:4e7},5,'belt'],['t7','Launch loop',{cr:1.5e12,metal:2e9},6,'mercury'],
   ['t8','Jovian slingshot net',{cr:6e13,metal:8e10,ice:4e10},6,'jupiter'],['t9','Orbital ring',{cr:8e14,metal:1e12,he3:8e6},8,'saturn'],
   ['t10','Outer-system mass driver',{cr:3e16,metal:4e13,he3:4e8},10,'neptune']
-].map(a => ({id:a[0], n:a[1], cost:a[2], mult:a[3], req:a[4] || null}));
+].map(a => ({id:a[0], n:a[1], cost:priceUp(a[0], a[2], UPT.tap), mult:a[3], req:a[4] || null}));
 const DSLOT_UPS = BASEUP.filter(u => u.eff.dslot);
 const TOTAL_UPGRADES = FACUP.length + TAPUP.length + BASEUP.length;
 function baseUpReqMet(u, s) {
@@ -45,7 +46,7 @@ function newState(now) {
   return {v:1, res:{...zeroRes(), cr:20}, run:zeroRes(), life:zeroRes(), fac:{}, up:{}, tech:{}, repeat:0,
     drones:0, rocks:{}, ship:{engine:0}, st:{}, crew:[], recruits:0, done:{}, mis:null, ark:0, voy:null, col:{},
     skills:{}, skillP:{}, skillU:{}, training:null, doctrine:{}, docSwap:{},
-    lp:0, lpFree:0, perks:{}, eras:0, ach:{}, taps:0, payloads:0, signals:0, offCount:0, offSec:0, offCounted:0, eraStart:0, seen:{}, pay:0, last:now, start:now, boost:0, autoAssign:true};
+    lp:0, lpFree:0, perks:{}, eras:0, ach:{}, taps:0, payloads:0, signals:0, offCount:0, offSec:0, offCounted:0, eraStart:0, seen:{}, pay:0, last:now, start:now, boost:0, autoAssign:true, ct:null};
 }
 
 function createGame(S) {
@@ -416,7 +417,7 @@ function createGame(S) {
     if (!G.canEra()) return false;
     const g = G.lpGain(), old = {...S};
     const fresh = newState(now);
-    for (const k of ['life','col','perks','skills','skillP','skillU','training','doctrine','ach','taps','payloads','signals','offCount','offSec','offCounted','start','seen']) fresh[k] = old[k];
+    for (const k of ['life','col','perks','skills','skillP','skillU','training','doctrine','ach','taps','payloads','signals','offCount','offSec','offCounted','start','seen','ct']) fresh[k] = old[k];
     fresh.lp = old.lp + g; fresh.lpFree = old.lpFree + g; fresh.eras = old.eras + 1; fresh.eraStart = now; fresh.voy = null;
     if (old.perks.vet) { fresh.crew = old.crew; fresh.recruits = old.recruits; }
     if (old.perks.mind) {
@@ -465,10 +466,17 @@ function createGame(S) {
       if ((m.id === 'neo' || m.id === 'belt') && S.autoAssign) G.autoFill();
       G.events.push({type:'mission', msg:m.id, reward});
     }
-    if (S.voy && now >= S.voy.end) {
+    if (S.voy && !S.voy.ret && now >= S.voy.end) {
       const sys = SYSTEMS.find(s => s.id === S.voy.id);
-      S.col[sys.id] = (S.col[sys.id] || 0) + 1; S.voy = null;
+      const dur = Math.max(1000, S.voy.end - S.voy.start), rStart = S.voy.end;
+      S.col[sys.id] = (S.col[sys.id] || 0) + 1;
+      S.voy = {id: sys.id, start: rStart, end: rStart + dur, ret: true};
       emit('colony', sys.id);
+    }
+    if (S.voy && S.voy.ret && now >= S.voy.end) {
+      const sys = SYSTEMS.find(s => s.id === S.voy.id);
+      S.voy = null;
+      emit('arkback', sys ? sys.id : null);
     }
     if (S.training && now >= S.training.end) {
       const id = S.training.id, s = SKILL[id];
@@ -506,6 +514,61 @@ function createGame(S) {
     const skill = hadTr && !S.training && SKILL[hadTr] ? {id:hadTr, lv:G.skillLv(hadTr)} : null;
     return {away, counted, eff: md.offline, got, skill};
   };
+
+  /* ---------- contracts: 3 daily + 1 weekly. No streaks, no penalties. ---------- */
+  const sumv = o => Object.values(o || {}).reduce((a, b) => a + (+b || 0), 0);
+  const sig2 = x => +x.toPrecision(2);
+  const CT = [
+    {id:'taps', val:() => S.taps || 0, goal:() => [150, 900], txt:g => `Tap LAUNCH ${fmt(g)} times`},
+    {id:'pay', val:() => S.payloads || 0, goal:() => [5, 35], txt:g => `Deliver ${g} heavy payloads`},
+    {id:'sig', val:() => S.signals || 0, goal:() => [2, 10], txt:g => `Catch ${g} signals`},
+    {id:'mis', ok:() => MISSIONS.some(m => !S.done[m.id]), val:() => Object.keys(S.done).length, goal:() => [1, 3], txt:g => `Reach ${g} new destination${g > 1 ? 's' : ''}`},
+    {id:'cr', val:() => S.life.cr, goal:r => [Math.max(2e3, r.cr * 7200), Math.max(2e4, r.cr * 43200)], txt:g => `Earn ${fmt(g)} credits`},
+    {id:'sci', ok:() => S.life.sci > 0, val:() => S.life.sci, goal:r => [Math.max(100, r.sci * 7200), Math.max(1e3, r.sci * 43200)], txt:g => `Earn ${fmt(g)} science`},
+    {id:'metal', ok:() => S.life.metal > 0, val:() => S.life.metal, goal:r => [Math.max(100, r.metal * 7200), Math.max(1e3, r.metal * 43200)], txt:g => `Earn ${fmt(g)} metals`},
+    {id:'ice', ok:() => S.life.ice > 0, val:() => S.life.ice, goal:r => [Math.max(100, r.ice * 7200), Math.max(1e3, r.ice * 43200)], txt:g => `Earn ${fmt(g)} water ice`},
+    {id:'fac', val:() => sumv(S.fac), goal:() => [15, 80], txt:g => `Build ${g} facilities`},
+    {id:'up', ok:() => G.upgradesAvailable().length > 0, val:() => Object.keys(S.up).length, goal:() => [2, 8], txt:g => `Buy ${g} upgrades`},
+    {id:'st', ok:() => S.done.leo && STATIONS.some(s => S.done[s.at] && (S.st[s.id] || 0) < s.mods.length), val:() => sumv(S.st), goal:() => [1, 3], txt:g => `Add ${g} base module${g > 1 ? 's' : ''}`},
+    {id:'mod', ok:() => S.done.leo, val:() => MODULES.reduce((t, m) => t + (S.ship[m.id] || 0), 0), goal:() => [2, 6], txt:g => `Upgrade ship systems ${g} times`},
+    {id:'tech', ok:() => Object.keys(TECH).some(id => G.techState(id) === 'ok'), val:() => Object.keys(S.tech).length, goal:() => [1, 4], txt:g => `Research ${g} technolog${g > 1 ? 'ies' : 'y'}`},
+    {id:'sk', ok:() => (S.training && S.training.end - S.last < 8 * 3600e3) || Object.keys(SKILL).some(id => G.skillState(id) === 'ok' && G.skillTime(id) < 8 * 3600), val:() => sumv(S.skills), goal:() => [1, 2], txt:g => `Train ${g} skill rank${g > 1 ? 's' : ''}`},
+    {id:'drone', ok:() => S.done.neo, val:() => S.drones, goal:() => [20, 100], txt:g => `Build ${g} mining drones`}
+  ];
+  const pad2 = n => String(n).padStart(2, '0');
+  const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
+  const weekKey = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return dayKey(d.getTime()); };
+  const ctMake = (weekly, avoid) => {
+    const pool = CT.filter(c => (!c.ok || c.ok()) && !avoid.includes(c.id)); if (!pool.length) return null;
+    const c = pool[Math.floor(Math.random() * pool.length)], g = c.goal(G.rates().r)[weekly ? 1 : 0];
+    return {t:c.id, g:sig2(g), b:c.val(), w:weekly ? 1 : 0, done:0, c:0};
+  };
+  const ctSec = x => x.w ? 3 * 3600 : 20 * 60;
+  const ctGrant = x => {
+    const rt = G.rates(), sec = ctSec(x), got = {};
+    for (const k of KEYS) if (rt.r[k] > 0) { got[k] = rt.r[k] * sec; if (k === 'cr') got[k] = Math.max(got[k], x.w ? 3000 : 300); gain(k, got[k]); }
+    if (!got.cr) { got.cr = x.w ? 3000 : 300; gain('cr', got.cr); }
+    return got;
+  };
+  const ctDef = x => CT.find(c => c.id === x.t);
+  G.ctProg = x => Math.max(0, ctDef(x).val() - x.b);
+  G.ctText = x => ctDef(x).txt(x.g);
+  G.ctSeconds = x => ctSec(x);
+  G.ctUpdate = t => {
+    let c = S.ct; if (!c || !Array.isArray(c.day)) c = S.ct = {d:'', w:'', day:[], wk:null};
+    const d = dayKey(t), w = weekKey(t); let auto = 0;
+    const roll = list => { for (const x of list) if (x && x.done && !x.c) { x.c = 1; ctGrant(x); auto++; } };
+    if (c.d !== d) { roll(c.day); c.day = []; for (let i = 0; i < 3; i++) { const m = ctMake(false, c.day.map(x => x.t)); if (m) c.day.push(m); } c.d = d; }
+    if (c.w !== w) { roll([c.wk]); c.wk = ctMake(true, c.day.map(x => x.t)); c.w = w; }
+    for (const x of [...c.day, c.wk]) if (x && !x.done) { const v = ctDef(x).val(); if (v < x.b) x.b = v; if (v - x.b >= x.g - 1e-9) x.done = 1; }
+    if (auto) emit('good', `${auto} finished contract${auto > 1 ? 's' : ''} collected automatically`);
+  };
+  G.ctClaim = key => {
+    const x = key === 'w' ? S.ct && S.ct.wk : S.ct && S.ct.day[+key];
+    if (!x || !x.done || x.c) return null;
+    x.c = 1; return ctGrant(x);
+  };
+  G.ctReady = () => !!S.ct && [...S.ct.day, S.ct.wk].some(x => x && x.done && !x.c);
   return G;
 }
 

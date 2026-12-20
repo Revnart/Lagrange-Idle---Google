@@ -7,7 +7,7 @@ for fam,file,weights in (('Plex','ibm-plex-sans',(400,600)),('PlexCond','ibm-ple
         for w in weights:
             b=base64.b64encode((S/f'fonts/{file}-{sub}-{w}-normal.woff2').read_bytes()).decode()
             faces+=f"@font-face{{font-family:'{fam}';font-weight:{w};font-display:swap;src:url(data:font/woff2;base64,{b}) format('woff2');unicode-range:{rng}}}"
-js='\n'.join((S/f).read_text() for f in ('config.js','data.js','content.js','engine.js','guide.js','cloud.js','ui.js'))
+js='\n'.join((S/f).read_text() for f in ('config.js','data.js','content.js','engine.js','guide.js','cloud.js','flight.js','ui.js'))
 assert '</script' not in js
 h=(S/'index.html').read_text().replace('/*CSS*/',faces+(S/'style.css').read_text()).replace('/*JS*/',js)
 (R/'dist').mkdir(exist_ok=True); (R/'dist/index.html').write_text(h); print(len(h),'bytes')

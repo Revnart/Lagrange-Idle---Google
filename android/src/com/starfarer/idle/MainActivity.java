@@ -5,6 +5,9 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.net.Uri;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebViewClient;
@@ -22,6 +25,7 @@ import android.webkit.WebView;
 
 /** Full-screen host for the offline game in assets/index.html. */
 public class MainActivity extends Activity {
+    static volatile boolean foreground = false;
     private WebView web;
 
     @Override
@@ -48,6 +52,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         web.evaluateJavascript("window.gameSave && gameSave()", null);
+        foreground = false;
         web.onPause();
         super.onPause();
     }
@@ -55,7 +60,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        foreground = true;
         web.onResume();
+        try { ((android.app.NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).cancelAll(); } catch (Exception e) { }
     }
 
     @Override
@@ -64,6 +71,17 @@ public class MainActivity extends Activity {
             @Override
             public void onReceiveValue(String handled) {
                 if (!"true".equals(handled)) moveTaskToBack(true);
+            }
+        });
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        final String r = res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED ? "granted" : "denied";
+        web.post(new Runnable() {
+            @Override
+            public void run() {
+                web.evaluateJavascript("window.nativeNotifResult && nativeNotifResult('" + r + "')", null);
             }
         });
     }
@@ -123,6 +141,37 @@ public class MainActivity extends Activity {
                     });
                 }
             }).start();
+        }
+
+        /** "granted", "denied" or "default" (not asked yet). Before Android 13 no permission is needed. */
+        @JavascriptInterface
+        public String notifState() {
+            if (Build.VERSION.SDK_INT < 33) return "granted";
+            if (checkSelfPermission("android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED) return "granted";
+            return getSharedPreferences("lagrange", MODE_PRIVATE).getBoolean("asked", false) ? "denied" : "default";
+        }
+
+        @JavascriptInterface
+        public void askNotify() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (Build.VERSION.SDK_INT < 33) { web.evaluateJavascript("window.nativeNotifResult && nativeNotifResult('granted')", null); return; }
+                    getSharedPreferences("lagrange", MODE_PRIVATE).edit().putBoolean("asked", true).apply();
+                    requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 7);
+                }
+            });
+        }
+
+        /** Android alarm that shows a notification at atMs (epoch milliseconds), even when the app is closed. */
+        @JavascriptInterface
+        public void schedule(String key, String title, String text, double atMs) {
+            AlarmReceiver.schedule(MainActivity.this, key, title, text, (long) atMs);
+        }
+
+        @JavascriptInterface
+        public void cancel(String key) {
+            AlarmReceiver.cancel(MainActivity.this, key);
         }
 
         @JavascriptInterface

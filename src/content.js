@@ -318,7 +318,7 @@ const FACTS = [
 ];
 
 /* Pacing: later zones and destinations get progressively dearer. Tuned with tools/sim.js. */
-const PACE = (typeof process !== 'undefined' && process.env.PACE) ? JSON.parse(process.env.PACE) : {zone:3,g1:4.5,g2:1.6,grow:0.03,late:8,time:2};
+const PACE = (typeof process !== 'undefined' && process.env.PACE) ? JSON.parse(process.env.PACE) : {zone:3.2,g1:5,g2:1.7,grow:0.03,late:8,time:2};
 (() => {
   const mul = (c, k) => { for (const r in c) c[r] *= k; };
   const zi = id => ZONES.findIndex(z => z.id === id);
@@ -328,4 +328,45 @@ const PACE = (typeof process !== 'undefined' && process.env.PACE) ? JSON.parse(p
   ENGINES.forEach((e, i) => e.cost && mul(e.cost, curve(i * 2)));
   ARK.forEach(a => mul(a.cost, PACE.late));
   mul(ENGINES[6].cost, 0.12);
+})();
+
+/* ===== Upgrade, base and module pricing (1.6) =====
+   Hand-written prices fell far behind income. Every one-time upgrade, base module and
+   launch upgrade is now priced in "seconds of credit income at the moment it unlocks".
+   UPREF holds that reference income per id; tools/tune.js rebuilds it from a bot playthrough. */
+/*REF*/const UPREF = {"t1":0.001,"radio_0":1.02,"b_e4":4.28,"b_e1":9.64,"radio_3":21.4,"t2":27.9,"lab_0":27.9,"solar_0":36,"b_e3":61.8,"lab_3":76.4,"factory_0":76.4,"radio_1":659,"b_e2":659,"solar_3":738,"b_l1":817,"b_l2":817,"st:iss":817,"lab_1":2370,"factory_3":2910,"t3":3990,"sats_0":3990,"solar_1":4870,"b_l3":6590,"factory_1":14100,"orblab_0":16300,"sats_3":21200,"b_m4":42800,"st:gate":42800,"radio_2":72600,"regolith_0":72600,"b_m1":72600,"icedrill_0":93900,"orblab_3":117000,"b_m2":121000,"sats_1":222000,"regolith_3":236000,"t4":268000,"fission_0":278000,"icedrill_3":279000,"b_m3":282000,"lab_2":552000,"solar_2":582000,"orblab_1":591000,"fission_3":601000,"b_l4":1340000,"regolith_1":1870000,"factory_2":1980000,"icedrill_1":2060000,"b_n3":1110000,"b_n4":1110000,"t5":1160000,"b_n1":1160000,"b_n2":1170000,"fission_1":2850000,"radio_4":8890000,"b_ma2":11000000,"b_ma3":11000000,"b_ma4":11000000,"st:ares":11000000,"colony_0":11300000,"sabatier_0":11300000,"sabatier_3":11300000,"marsmine_0":11300000,"b_ma1":11500000,"marsmine_3":11700000,"colony_3":12900000,"sats_2":15200000,"b_b1":98000000,"b_b3":98000000,"b_b2":98000000,"b_b4":98000000,"st:ceres":98000000,"orblab_2":113000000,"colony_1":113000000,"sabatier_1":113000000,"solar_4":118000000,"marsmine_1":145000000,"lab_4":155000000,"regolith_2":166000000,"icedrill_2":186000000,"factory_4":192000000,"t6":259000000,"fission_2":677000000,"b_me3":735000000,"st:venus":735000000,"st:caloris":735000000,"mirror_0":1270000000,"mirror_3":1270000000,"forge_0":1270000000,"forge_3":1270000000,"b_me1":1270000000,"b_me2":1270000000,"sats_4":2320000000,"mirror_1":2350000000,"t7":4100000000,"colony_2":4300000000,"b_j1":4470000000,"b_j3":4470000000,"st:callisto":4470000000,"europa_0":4660000000,"ganymede_0":4660000000,"b_j2":4660000000,"europa_3":4740000000,"forge_1":9520000000,"ganymede_3":9930000000,"marsmine_2":10200000000,"sabatier_2":10700000000,"orblab_4":6680000000,"europa_1":6690000000,"regolith_4":6700000000,"icedrill_4":6870000000,"ganymede_1":13900000000,"t8":19400000000,"b_s2":26000000000,"st:titanst":26000000000,"titan_0":24800000000,"scoop_0":24800000000,"b_s1":24800000000,"titan_3":26300000000,"scoop_3":26800000000,"fission_4":29000000000,"mirror_2":73000000000,"titan_1":79900000000,"forge_2":105000000000,"b_u1":139000000000,"st:miranda":139000000000,"darklab_0":229000000000,"antifac_0":229000000000,"scoop_1":231000000000,"t9":251000000000,"darklab_3":332000000000,"sabatier_4":675000000000,"marsmine_4":560000000000,"antifac_3":758000000000,"t10":798000000000,"b_np1":798000000000,"st:triton":798000000000,"europa_2":799000000000,"colony_4":837000000000,"ganymede_2":1050000000000,"b_p1":3000000000000,"st:sputnik":3000000000000,"darklab_1":1920000000000,"antifac_1":5220000000000,"b_h1":10800000000000,"titan_2":17100000000000,"mirror_4":84200000000000,"forge_4":58000000000000,"scoop_2":75100000000000,"europa_4":190000000000000,"ganymede_4":254000000000000,"darklab_2":359000000000000};/*ENDREF*/
+const UPK = (typeof process !== 'undefined' && process.env.UPK) ? +process.env.UPK : 2;  // global price knob for everything below
+const UPT = {fac:[0, 0.20, 0.5, 0.3, 1.0], tap:0.5, base:0.3, st:0.25};  // hours of reference income: tier 0..4, tap, base upgrade (per 1.0 of strength), station module 1
+function priceUp(id, cost, hours) {
+  const ref = UPREF[id], out = {};
+  if (!ref || !cost.cr || !hours) return cost;
+  const r = Math.max(1, hours * UPK * 3600 * ref / cost.cr);
+  for (const k in cost) out[k] = Math.round(cost[k] * r);
+  return out;
+}
+const EFF_W = {all:3, cheap:3, speed:2, paycd:2, rew:1, power:0.8, cr:1, sci:1, metal:1, ice:1, he3:1, am:1, mine:1, sig:0.5, off:1, crewx:1};
+const EFF_NAME = {cr:'credits', sci:'science', metal:'metals', ice:'water ice', he3:'helium-3', am:'antimatter', mine:'asteroid mining', power:'grid energy', all:'everything'};
+const pctv = v => +(v * 100).toFixed(1);
+(() => {
+  // smaller bonuses: production-type values x0.7, rounded to 1%, never below 2%
+  const SHRINK = ['cr','sci','metal','ice','he3','am','mine','power','all','cheap','speed','paycd','rew','off','crewx','sig','modc'];
+  const shrink = e => { for (const k of SHRINK) if (e[k]) e[k] = Math.max(0.02, Math.round(e[k] * 0.7 * 100) / 100); };
+  BASEUP.forEach(u => {
+    shrink(u.eff);
+    const strength = Object.entries(u.eff).reduce((t, [k, v]) => t + (EFF_W[k] || 0.3) * (k === 'slots' ? v * 0.3 : k === 'cap' ? v * 0.05 : v), 0);
+    u.cost = priceUp(u.id, u.cost, UPT.base * (1 + 4 * strength));
+  });
+  STATIONS.forEach(x => {
+    shrink(x.eff);
+    x.txt = Object.entries(x.eff).map(([k, v]) => k === 'speed' ? `missions ${pctv(v)}% faster` : `+${pctv(v)}% ${EFF_NAME[k]}`).join(', ').replace(/^(.*), (missions.*)$/, '$1, $2') + ' per module';
+    const c = priceUp('st:' + x.id, x.base, UPT.st);
+    for (const k in x.base) x.base[k] = c[k];
+  });
+  for (const m of MODULES) {
+    if (m.id === 'hull') { m.eff.all = 0.03; m.d = '+3% all production per level'; }
+    if (m.id === 'reactor') { m.eff.power = 0.10; m.d = '+10% grid energy per level'; }
+    if (m.id === 'comms') { m.eff.sci = 0.10; m.d = '+10% science per level'; }
+    if (m.id === 'cargo') { m.eff.mine = 0.07; m.d = '+7% mining yield, +1 h offline cap'; }
+    for (const k in m.cost) m.cost[k] *= 5;
+  }
 })();
