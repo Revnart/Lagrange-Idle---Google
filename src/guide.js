@@ -15,7 +15,7 @@ const GUIDE = {
   'hq.era':{n:'HQ › Legacy',imp:1,what:'Optional restart for a permanent production bonus, perks and advanced skill unlocks. Your trained skills and colonies stay.',use:'Worth it once a reset would add 10 or more Legacy. Not needed early.'},
   'hq.ach':{n:'HQ › Goals',imp:2,what:'Daily and weekly contracts with production-time rewards, and your achievements. Each award adds +1% to all production.',use:'They unlock as you play.'},
   'hq.stat':{n:'⚙ › Stats',imp:1,what:'Offline limits, Legacy progress, production multipliers, resource totals and exploration counts.',use:'Check here to compare base vs current bonuses and see how much you earn while away.'},
-  'hq.set':{n:'⚙ › Settings',imp:2,what:'Themes, completion notifications, cloud save, backup codes and data sources.',use:'Pick a color theme, enable alerts for missions and skills, or back up your progress.'}
+  'hq.set':{n:'⚙ › Settings',imp:2,what:'Themes, completion notifications, cloud save, save slots and files, and data sources.',use:'Pick a color theme, enable alerts for missions and skills, or back up your progress.'}
 };
 
 /* Help page: [category, question, answer]. Searched by ⚙ › Help. */
@@ -45,7 +45,7 @@ const FAQ = [
   ['Crew and Legacy','What are awards?','HQ › Goals lists achievements. Each one you earn adds a small permanent production bonus.'],
   ['Crew and Legacy','What are contracts?','HQ › Goals shows 3 daily contracts and 1 weekly contract, picked at random from tasks that fit your stage. Finish one and tap Claim for 20 minutes of production (3 hours for the weekly). There are no streaks and no penalties: if you forget to claim a finished one, it is collected at the reset. Unfinished contracts are replaced.'],
   ['Offline and saving','What happens while I am away?','Your facilities keep working, up to a limit. When you return, a summary shows what you earned. Offline production runs at a reduced rate and counts only up to your offline cap. ⚙ › Stats shows your base and current cap and rate. Cargo bay upgrades, skills, tech and the Night shift perk raise them.'],
-  ['Offline and saving','How is my progress saved?','The game saves on your device every 5 seconds and whenever you leave the app. To protect it against losing your phone, sign in with Google in ⚙ › Settings (cloud save) or copy a backup code.'],
+  ['Offline and saving','How is my progress saved?','The game saves on your device every 5 seconds and whenever you leave the app. To protect it against losing your phone, sign in with Google in ⚙ › Settings (cloud save) or use Save to file in ⚙ › Settings. Three save slots inside the game let you keep earlier points; they are removed if you uninstall.'],
   ['Offline and saving','How do I update the app without losing my save?','Install the new APK over the old app. Never uninstall first, because that deletes the local save. If you use cloud save you can also restore on a new install after signing in.'],
   ['Offline and saving','How do I use cloud save?','In ⚙ › Settings, tap Sign in with Google and enter the shown code on the Google page. After that it syncs about every minute and when you leave the app. If the two saves differ, the game asks which one to keep.'],
   ['Settings','Where are Settings, Help and Stats?','Tap the ⚙ icon at the top right, next to the NEXT line. It opens Stats, Settings and Help. Tap the icon again to go back to where you were.'],

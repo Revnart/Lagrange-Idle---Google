@@ -6,8 +6,8 @@
 const J2000 = Date.UTC(2000, 0, 1, 12);
 const smooth = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 const dSmooth = x => { if (x <= 0 || x >= 1) return 0; return 6 * x * (1 - x); };
-const MONO = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-const HEAD = 'PlexCond, sans-serif';
+const MONO = 'PlexMono, ui-monospace, monospace';
+const HEAD = 'PlexMono, monospace';
 const DEG = Math.PI / 180;
 
 /* via = bodies used for a gravity assist; a = target distance in AU when the target is not a planet */
@@ -55,18 +55,18 @@ function drawFrame(c, w, h) {
 function drawHeader(c, w, title, phase, rightTop, rightSub, phaseCol) {
   c.textBaseline = 'top';
   c.textAlign = 'left';
-  c.font = `600 10.5px ${HEAD}`;
+  c.font = `600 11px ${HEAD}`;
   c.fillStyle = TC.text;
   c.fillText(title.toUpperCase(), 10, 8);
-  c.font = `500 9px ${MONO}`;
+  c.font = `500 10px ${MONO}`;
   c.fillStyle = phaseCol || TC.acc;
   c.fillText(phase, 10, 22);
   c.textAlign = 'right';
-  c.font = `500 9.5px ${MONO}`;
+  c.font = `500 10px ${MONO}`;
   c.fillStyle = TC.text;
   c.fillText(rightTop, w - 10, 8);
   if (rightSub) {
-    c.font = `400 8.5px ${MONO}`;
+    c.font = `400 9.5px ${MONO}`;
     c.fillStyle = TC.mute;
     c.fillText(rightSub, w - 10, 21);
   }
@@ -82,10 +82,10 @@ function drawFooter(c, w, h, cols) {
   cols.forEach((col, i) => {
     const x = n === 1 ? 10 : i === 0 ? 10 : i === n - 1 ? w - 10 : w * (i / (n - 1));
     c.textAlign = i === 0 ? 'left' : i === n - 1 ? 'right' : 'center';
-    c.font = `400 8px ${MONO}`;
+    c.font = `400 9px ${MONO}`;
     c.fillStyle = TC.mute;
     c.fillText(col[0], x, h - 14.5);
-    c.font = `500 9.5px ${MONO}`;
+    c.font = `500 10px ${MONO}`;
     c.fillStyle = col[2] || TC.text;
     c.fillText(col[1], x, h - 5.5);
   });
@@ -258,7 +258,7 @@ function drawMission(cv) {
     c.lineTo(P.cx + Math.cos(a) * (P.Rmax + 2 + len), P.cy - Math.sin(a) * (P.Rmax + 2 + len));
   }
   c.stroke();
-  c.font = `400 7.5px ${MONO}`; c.fillStyle = TC.mute; c.globalAlpha = 0.65;
+  c.font = `400 9px ${MONO}`; c.fillStyle = TC.mute; c.globalAlpha = 0.65;
   c.textAlign = 'left'; c.fillText('0°', P.cx + P.Rmax + 9, P.cy + 2.5);
   c.textAlign = 'center'; c.fillText('90°', P.cx, P.cy - P.Rmax - 9);
   c.globalAlpha = 1; c.restore();
@@ -325,7 +325,7 @@ function drawMission(cv) {
   }
 
   // planets with SOI rings for gravity-assist encounters
-  c.font = `400 8.5px ${MONO}`;
+  c.font = `400 9.5px ${MONO}`;
   for (const b of PLANETS) {
     if (b.L0 === null || b.au < P.a0 * 0.98 || b.au > P.Amax * 1.02) continue;
     const [x, y] = P.xy(P.R(b.au), P.bodyTh(b, p)), k = P.via.indexOf(b.n), isT = P.tb && P.tb.n === b.n;
@@ -366,7 +366,7 @@ function drawMission(cv) {
     const [x, y] = P.pos(1);
     c.strokeStyle = TC.acc; c.lineWidth = 1;
     c.beginPath(); c.moveTo(x, y - 5); c.lineTo(x + 5, y); c.lineTo(x, y + 5); c.lineTo(x - 5, y); c.closePath(); c.stroke();
-    c.textAlign = 'center'; c.fillStyle = TC.text; c.font = `400 8.5px ${MONO}`;
+    c.textAlign = 'center'; c.fillStyle = TC.text; c.font = `400 9.5px ${MONO}`;
     c.fillText(P.f.name.toUpperCase(), Math.max(30, Math.min(w - 30, x)), y - 9);
   }
 
@@ -401,7 +401,7 @@ function drawLocal(c, w, h, m, p) {
 
     // atmospheric strata hairline grid
     const layers = [[12, 'TROP'], [50, 'STRAT'], [85, 'MESO'], [100, 'KÁRMÁN']];
-    c.font = `400 7.5px ${MONO}`;
+    c.font = `400 9px ${MONO}`;
     for (let km = 0; km <= 100; km += 20) {
       const y = yOf(km);
       c.strokeStyle = TC.line; c.lineWidth = 0.75; c.globalAlpha = 0.6;
@@ -479,7 +479,7 @@ function drawLocal(c, w, h, m, p) {
     c.beginPath(); c.arc(cx, cy, Ro, 0, Math.PI * 2); c.stroke(); c.restore();
 
     // orbit tick marks (0/90/180/270)
-    c.font = `400 7.5px ${MONO}`; c.fillStyle = TC.mute; c.textAlign = 'center';
+    c.font = `400 9px ${MONO}`; c.fillStyle = TC.mute; c.textAlign = 'center';
     c.fillText('400 km TARGET ORBIT', cx, cy - Ro - 6);
 
     earthDisc(c, cx, cy, Re, -Math.PI * 0.85);
@@ -548,12 +548,12 @@ function drawLocal(c, w, h, m, p) {
   // L1 Lagrange crosshair marker
   c.strokeStyle = TC.gold || '#c9ab6b'; c.lineWidth = 0.8;
   c.beginPath(); c.moveTo(l1x - 3.5, ey); c.lineTo(l1x + 3.5, ey); c.moveTo(l1x, ey - 3.5); c.lineTo(l1x, ey + 3.5); c.stroke();
-  c.font = `400 7.5px ${MONO}`; c.fillStyle = TC.mute; c.textAlign = 'center';
+  c.font = `400 9px ${MONO}`; c.fillStyle = TC.mute; c.textAlign = 'center';
   c.fillText('L1', l1x, ey - 7);
 
   earthDisc(c, ex, ey, Re, 0);
   moonDisc(c, mx, my, Rm);
-  c.fillStyle = TC.mute; c.font = `400 8px ${MONO}`;
+  c.fillStyle = TC.mute; c.font = `400 9px ${MONO}`;
   c.fillText('EARTH', ex, ey + Re + 12);
   c.fillText('MOON', mx, my - Rm * 3.5 - 10);
 
@@ -596,7 +596,7 @@ function drawLocal(c, w, h, m, p) {
   c.strokeStyle = TC.mute; c.globalAlpha = 0.7; c.lineWidth = 0.8;
   c.beginPath(); c.arc(PP[0], PP[1], 2.2, 0, Math.PI * 2); c.stroke();
   c.globalAlpha = 1;
-  c.font = `400 7px ${MONO}`; c.fillStyle = TC.mute; c.textAlign = 'left';
+  c.font = `400 8.5px ${MONO}`; c.fillStyle = TC.mute; c.textAlign = 'left';
   c.fillText('PERILUNE', PP[0] + 4.5, PP[1] + 2.5);
 
   const [sx, sy] = pos(p), [x1, y1] = pos(Math.max(0, p - 0.005)), [x2, y2] = pos(Math.min(1, p + 0.005));
@@ -731,7 +731,7 @@ function drawVoyage(cv) {
   c.fillStyle = tCol; c.beginPath(); c.arc(xR, cy, 3.2, 0, Math.PI * 2); c.fill();
   c.strokeStyle = tCol; c.lineWidth = 0.8; c.beginPath(); c.arc(xR, cy, 7, 0, Math.PI * 2); c.stroke();
 
-  c.font = `400 7.5px ${MONO}`; c.fillStyle = TC.mute;
+  c.font = `400 9px ${MONO}`; c.fillStyle = TC.mute;
   c.textAlign = 'center'; c.fillText('SOL', xL, cy + 16);
   c.fillText(`${sys.spec}`, xR, cy + 16);
 
@@ -739,7 +739,7 @@ function drawVoyage(cv) {
   const baseAng = isRet ? Math.PI : 0;
   const ang = isRet ? Math.PI * (1 - flip) : Math.PI * flip;
   arkVector(c, shipX, cy, ang, 0.92, burning ? Math.max(0.3, sp) : 0, retro, legCol, flipping, baseAng);
-  c.textAlign = 'center'; c.font = `400 7.5px ${MONO}`; c.fillStyle = phaseCol;
+  c.textAlign = 'center'; c.font = `400 9px ${MONO}`; c.fillStyle = phaseCol;
   c.fillText(`ATT ${Math.round(ang * 180 / Math.PI)}°`, shipX, cy - 27);
 
   // Lower viewport: live kinematic graph β(t) & acceleration profile a(t)
@@ -765,7 +765,7 @@ function drawVoyage(cv) {
   c.moveTo(gL, gB - plotH); c.lineTo(gR, gB - plotH);
   c.stroke();
 
-  c.font = `400 7px ${MONO}`; c.fillStyle = TC.mute; c.textAlign = 'right';
+  c.font = `400 8.5px ${MONO}`; c.fillStyle = TC.mute; c.textAlign = 'right';
   c.fillText(cruise.toFixed(2) + 'c', gL - 4, gB - plotH + 3);
   c.fillText('0', gL - 4, gB + 2);
 
@@ -803,7 +803,7 @@ function drawVoyage(cv) {
   c.strokeStyle = phaseCol; c.lineWidth = 1.4; c.stroke();
 
   // compact phase labels along graph axis
-  c.font = `400 7px ${MONO}`; c.fillStyle = TC.mute;
+  c.font = `400 8.5px ${MONO}`; c.fillStyle = TC.mute;
   c.textAlign = 'center';
   c.fillText('ACCEL', (sxOf(0) + sxOf(FB.burn)) / 2, gB + 8.5);
   c.fillText('COAST · FLIP', sxOf(0.5), gB + 8.5);

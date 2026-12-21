@@ -11,7 +11,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':
 const now = () => Date.now();
 
 const THEMES = [
-  {id:'lagrange', n:'Lagrange Blue', sw:['#0a0c0f','#4a9eff','#8fae8b']},
+  {id:'lagrange', n:'Lagrange Blue', sw:['#090b0e','#557d91','#a98449']},
   {id:'dark-plus', n:'Dark+ (VS Code)', sw:['#1e1e1e','#3794ff','#4ec9b0']},
   {id:'one-dark', n:'One Dark Pro', sw:['#282c34','#61afef','#98c379']},
   {id:'dracula', n:'Dracula', sw:['#282a36','#bd93f9','#50fa7b']},
@@ -26,39 +26,7 @@ const THEMES = [
 ];
 let curTheme = 'lagrange';
 try { const t = localStorage.getItem(THEME_KEY); if (THEMES.some(x => x.id === t)) curTheme = t; } catch (e) {}
-const TC = {acc:'#4a9eff', line:'#22272f', text:'#dbe4f8', mute:'#8c96a6', ok:'#8fae8b', blue:'#7e9cb8', star1:'#ffffff', star2:'#9ec5ff', bg:'#0a0c0f'};
-const LAYOUT_KEY = 'lagrange.layout.v1';
-const LAYOUTS = [
-  {id:'classic', n:'Classic', d:'Flat cards & lists'},
-  {id:'cockpit', n:'Cockpit', d:'Live orbital view + drawer'},
-  {id:'bento', n:'Tile Grid', d:'2-column MFD tiles'},
-  {id:'dossier', n:'Dossier', d:'Drafting ledger + sheets'},
-  {id:'dial', n:'Rotary Dial', d:'Wheel that turns to a section'},
-  {id:'console', n:'Console', d:'Tiles + live activity bar'}
-];
-let curLayout = 'classic';
-try { const l = localStorage.getItem(LAYOUT_KEY); if (LAYOUTS.some(x => x.id === l)) curLayout = l; } catch (e) {}
-function applyLayout(id, persist = true) {
-  if (!LAYOUTS.some(x => x.id === id)) id = 'classic';
-  curLayout = id;
-  if (id === 'classic') document.documentElement.removeAttribute('data-layout');
-  else document.documentElement.setAttribute('data-layout', id);
-  if (persist) try { localStorage.setItem(LAYOUT_KEY, id); } catch (e) {}
-  closeSheet();
-}
-function layoutIcon(id) {
-  const s = 'fill="none" stroke="currentColor" stroke-width="1.2"';
-  if (id === 'cockpit') return `<svg viewBox="0 0 36 28" ${s}><rect x="2" y="2" width="32" height="11" rx="1.5" opacity=".55"/><circle cx="18" cy="7.5" r="3"/><path d="M2 16a2 2 0 0 1 2-2h28a2 2 0 0 1 2 2v10H2z"/><line x1="14" y1="17" x2="22" y2="17"/><line x1="6" y1="21" x2="30" y2="21"/></svg>`;
-  if (id === 'bento') return `<svg viewBox="0 0 36 28" ${s}><rect x="2" y="2" width="15" height="11" rx="2"/><rect x="19" y="2" width="15" height="11" rx="2"/><rect x="2" y="15" width="15" height="11" rx="2"/><rect x="19" y="15" width="15" height="11" rx="2"/></svg>`;
-  if (id === 'dossier') return `<svg viewBox="0 0 36 28" ${s}><line x1="2" y1="4" x2="34" y2="4"/><line x1="2" y1="9" x2="24" y2="9"/><line x1="2" y1="14" x2="34" y2="14"/><line x1="2" y1="19" x2="28" y2="19"/><rect x="2" y="21" width="32" height="5" opacity=".45"/></svg>`;
-  if (id === 'dial') return `<svg viewBox="0 0 36 28" ${s}><rect x="2" y="2" width="32" height="24" rx="2" opacity=".5"/><path d="M2 22c6-8 26-8 32 0"/><circle cx="18" cy="17" r="2.2"/><circle cx="8" cy="20" r="1.3"/><circle cx="28" cy="20" r="1.3"/></svg>`;
-  if (id === 'console') return `<svg viewBox="0 0 36 28" ${s}><rect x="2" y="2" width="32" height="24" rx="2" opacity=".5"/><rect x="5" y="4" width="26" height="4"/><rect x="5" y="10" width="7.5" height="12"/><rect x="14.2" y="10" width="7.5" height="12"/><rect x="23.5" y="10" width="7.5" height="12"/></svg>`;
-  return `<svg viewBox="0 0 36 28" ${s}><rect x="2" y="2" width="32" height="7" rx="1"/><rect x="2" y="11" width="32" height="7" rx="1"/><rect x="2" y="20" width="32" height="6" rx="1"/></svg>`;
-}
-function layoutCard() {
-  const btns = LAYOUTS.map(l => `<button class="lay ${curLayout === l.id ? 'on' : ''}" data-a="layout:${l.id}" aria-pressed="${curLayout === l.id}">${layoutIcon(l.id)}<span class="lay-n">${esc(l.n)}</span><span class="lay-d">${esc(l.d)}</span></button>`).join('');
-  return `<div class="card lay-card"><div class="row"><div class="grow"><div class="t">Interface layout</div><div class="d">Compare six UI styles on the same save. Saved on this device.</div></div><span class="tag" style="color:var(--warn)">Beta</span></div><div class="lays">${btns}</div></div>`;
-}
+const TC = {acc:'#557d91', line:'#1f252b', text:'#c4cad1', mute:'#7d858e', ok:'#7d9479', blue:'#5d7c90', star1:'#ffffff', star2:'#9ec5ff', bg:'#090b0e'};
 function applyTheme(id, persist = true) {
   if (!THEMES.some(x => x.id === id)) id = 'lagrange';
   curTheme = id;
@@ -171,7 +139,7 @@ Cloud.init({
   changed:() => { if (typeof render === 'function') { showConflict(); render(); } }
 });
 
-const ui = {guide:false, tab:'base', sub:{base:'fac', map:'mis', ship:'ship', lab:'tech', hq:'crew', sys:'set'}, mode:1, sys:null, branch:'p', skBranch:'ops', skSel:{}, confirm:null, ckOpen:true};
+const ui = {guide:false, tab:'base', sub:{base:'fac', map:'mis', ship:'ship', lab:'tech', hq:'crew', sys:'set'}, mode:1, sys:null, branch:'p', skBranch:'ops', skSel:{}, confirm:null};
 
 /* ---------- helpers ---------- */
 const rCol = k => `var(--r-${k},${RES[k].c})`;
@@ -233,22 +201,21 @@ function vBase(rt) {
   h = subs('base', [['fac','Facilities'], ['mine','Mining', droneAlert(freeSites)], ['up','Upgrades', ups.some(u => G.can(u.cost))]]);
   if (s === 'fac') {
     const openZ = ZONES.filter(z => G.zoneOpen(z.id));
-    const jbar = curLayout === 'dossier' && openZ.length > 1
-      ? '<div class="jbar">' + openZ.map(z => `<button data-a="jump:z-${z.id}">${z.n.split(' ')[0]}</button>`).join('') + '</div>' : '';
-    h += `<div class="grid-line"><span>Energy grid ${fmt(rt.energy)}</span><b>+${pct(rt.grid - 1)} all production</b></div>` + jbar + seg(true);
+    h += `<div class="grid-line"><span>Energy grid ${fmt(rt.energy)}</span><b>+${pct(rt.grid - 1)} all production</b></div>` + seg(true);
     for (const z of ZONES) {
-      if (!G.zoneOpen(z.id)) { h += `<h2 id="z-${z.id}">${z.n}<span>locked</span></h2><div class="card locked"><div class="d">Fly to ${MISSIONS.find(m => m.id === z.req).n} to open.</div></div>`; break; }
-      const cons = curLayout === 'console', folded = cons && ui.fold && ui.fold[z.id], zf = FAC.filter(f => f.z === z.id);
-      h += cons ? `<h2 id="z-${z.id}" class="fold" data-a="fold:${z.id}">${z.n}<span>${zf.reduce((t, f) => t + (S.fac[f.id] || 0), 0)} built ${folded ? '▸' : '▾'}</span></h2><div class="ctiles">` : `<h2 id="z-${z.id}">${z.n}</h2><div class="bgrid">`;
-      for (const f of folded ? [] : zf) {
+      const zn = String(ZONES.indexOf(z) + 1).padStart(2, '0') + ' // ' + z.n;
+      if (!G.zoneOpen(z.id)) { h += `<div class="card lockline" id="z-${z.id}">[ Locked ] ${z.n} // Fly to ${MISSIONS.find(m => m.id === z.req).n} to open</div>`; break; }
+      const zf = FAC.filter(f => f.z === z.id);
+      h += `<h2 id="z-${z.id}">${zn}</h2><div class="bgrid">`;
+      for (const f of zf) {
         const n = S.fac[f.id] || 0, q = G.facQuote(f.id, ui.mode), next = MILES.find(m => m > n);
         const prev = [...MILES].reverse().find(m => m <= n) || 0;
-        let out = Object.entries(rt.per[f.id]).map(([k, v]) => `+${fmt(v)} ${effName[k]}/s`);
+        let out = Object.entries(rt.per[f.id]).map(([k, v]) => `+${fmt(v)} ${RES[k].s}/s`);
         if (f.pow > 0) out = [`+${fmt(f.pow * G.facMult(f) * rt.md.power)} energy each`, `build: +${pct(G.gridGain(f.pow * G.facMult(f) * rt.md.power * q.n, rt.energy))} all production`];
         else out = [out.join(' · ') + ' each'];
-        if (curLayout === 'console') { h += facTile(f, n, q, next, prev, f.pow > 0 ? '+' + fmt(f.pow * G.facMult(f) * rt.md.power) + ' energy' : (Object.entries(rt.per[f.id]).map(([k, v]) => `+${fmt(v)} ${RES[k].s}/s`).join(' ') || 'idle')); continue; }
-        const infoAct = curLayout === 'dossier' ? ` data-a="doss:fac:${f.id}" role="button" tabindex="0"` : '';
-        h += `<div class="card" id="f-${f.id}"><div class="row"><div class="n">${n}</div><div class="grow"${infoAct}><div class="t">${f.n}${curLayout === 'dossier' ? '<i class="doss-cue">›</i>' : ''}</div><div class="d d-desc">${f.d}</div><div class="d d-out" style="color:var(--ok)">${out.join(' · ')}</div></div>${btn('fac:' + f.id, q.ok, 'Build ×' + q.n, q.cost)}</div>${n && next ? bar((n - prev) / (next - prev)) + `<div class="d d-mile">×2 at ${next}</div>` : ''}</div>`;
+        const oc = rCol(f.pow > 0 ? 'cr' : Object.keys(rt.per[f.id])[0] || 'cr');
+        const mile = `<div class="mile">${bar(next ? (n - prev) / (next - prev) : 1)}<span>${next ? `${n} / ${next} · ×2 at ${next}` : `${n} · all milestones`}</span></div>`;
+        h += `<div class="card fac" id="f-${f.id}"><div class="fg"><div class="art"><i class="pic art-fac-${f.id}"></i><b class="n">${String(n).padStart(2, '0')}</b></div><div class="fi"><div class="t">${f.n}</div><div class="d d-desc">${f.d}</div></div><div class="fo"><div class="d d-out" style="color:${oc}">${out.join(' · ')}</div>${mile}</div>${btn('fac:' + f.id, q.ok, 'Build ×' + q.n, q.cost)}</div></div>`;
       }
       h += '</div>';
     }
@@ -256,11 +223,11 @@ function vBase(rt) {
     if (!S.done.neo) h += '<div class="card"><div class="t">Asteroid mining is locked</div><div class="d">Reach the Near-Earth Asteroids (Map tab) to start building mining drones.</div></div>';
     else {
       const q = G.droneQuote(ui.mode), nx = MILES.find(m => m > S.drones);
-      h += seg() + `<div class="card"><div class="row"><div class="n">${S.drones}</div><div class="grow"><div class="t">Mining drones</div><div class="d">${G.idle()} idle${G.idle() > 0 && freeSites === 0 ? ' (all sites full)' : ''}${nx ? ' · fleet yield ×2 at ' + nx : ''}</div></div>${btn('drone', q.ok, 'Build ×' + q.n, q.cost)}</div>${wide('auto', !S.autoAssign || (G.idle() > 0 && freeSites > 0), S.autoAssign ? 'Auto-assign is on' : 'Auto-assign drones')}</div><div class="bgrid">`;
+      h += seg() + `<div class="card"><div class="row"><div class="n">${S.drones}</div><div class="grow"><div class="t">Mining drones</div><div class="d">${G.idle()} idle${G.idle() > 0 && freeSites === 0 ? ' (all sites full)' : ''}${nx ? ' · fleet yield ×2 at ' + nx : ''}</div></div>${btn('drone', q.ok, 'Build ×' + q.n, q.cost)}</div><button class="buy wide auto ${!S.autoAssign || (G.idle() > 0 && freeSites > 0) ? 'ok' : ''}" data-a="auto"><strong>Auto-assign: <b>${S.autoAssign ? 'ON' : 'OFF'}</b></strong></button></div><h2>Asteroid targets // Harvest logistics</h2><div class="bgrid">`;
       for (const a of ROCKS) {
         const open = S.done[a.at], n = S.rocks[a.id] || 0;
-        const y = Object.entries(a.y).map(([k, v]) => `${fmt(v * rt.md.mult[k] * rt.md.mine * G.droneMult() * rt.grid)} ${effName[k]}`).join(', ');
-        h += `<div class="card ${open ? '' : 'locked'}"><div class="row"><div class="grow"><div class="t">${a.n}</div><div class="d">${a.t} · ${a.km} km · ${a.au} AU</div><div class="d d-out" style="color:var(--ok)">${open ? y + ' /s per drone' : 'Reach ' + MISSIONS.find(m => m.id === a.at).n}</div></div>${open ? `<div class="stepper"><button class="icon-btn" data-a="rm:${a.id}">−</button><div class="n">${n}<div class="d">/${G.slots(a)}</div></div><button class="icon-btn" data-a="add:${a.id}">+</button></div>` : ''}</div></div>`;
+        const y = Object.entries(a.y).map(([k, v]) => `${fmt(v * rt.md.mult[k] * rt.md.mine * G.droneMult() * rt.grid)} ${RES[k].s}`).join(', ');
+        h += `<div class="card rockrow ${open ? '' : 'locked'}"><div class="rg"><div class="art rock"><i class="pic art-rock-${a.id}"></i></div><div class="ri"><div class="t">${a.n}</div><div class="d">${a.t}<br>${a.km} km · ${a.au} AU</div></div><div class="d d-out">${open ? y + ' /s per drone' : 'Reach ' + MISSIONS.find(m => m.id === a.at).n}</div>${open ? `<div class="stepper"><button class="icon-btn" data-a="rm:${a.id}">−</button><div class="n">${n}<div class="d">/${G.slots(a)}</div></div><button class="icon-btn" data-a="add:${a.id}">+</button></div>` : ''}</div></div>`;
       }
       h += '</div>';
     }
@@ -345,9 +312,8 @@ function vBase(rt) {
 function vMap() {
   const s = ui.sub.map;
   let h = subs('map', [['mis','Missions', MISSIONS.some(m => G.missionState(m) === 'ok')], ['sol','Bases', STATIONS.some(x => G.stQuote(x.id).ok)], ['star','Stars']]);
-  const ckLive = curLayout === 'cockpit' && ui.ckOpen;
   if (s === 'mis') {
-    if (!ckLive && S.mis && MISSIONS.some(x => x.id === S.mis.id)) h += `<canvas class="map flight" data-map="flight" style="aspect-ratio:5/4"></canvas><div class="d" style="margin-bottom:8px">${flightNote(S.mis.id)}</div>`;
+    if (S.mis && MISSIONS.some(x => x.id === S.mis.id)) h += `<canvas class="map flight" data-map="flight" style="aspect-ratio:5/4"></canvas><div class="d" style="margin-bottom:8px">${flightNote(S.mis.id)}</div>`;
     const shown = MISSIONS.filter(m => !m.after || S.done[m.after] || S.done[m.id]);
     for (const m of [...shown].reverse()) {
       const st = G.missionState(m);
@@ -356,27 +322,24 @@ function vMap() {
       else if (st === 'engine') foot = `<div class="reward">Reward: ${+G.rewardMinutes(m).toFixed(1)} min of production, +4% all output</div><div class="d" style="color:var(--warn);margin-top:6px">Needs engine: ${ENGINES[m.eng].n} (Ship tab)</div>`;
       else if (st !== 'done') foot = `<div class="reward">Reward: ${+G.rewardMinutes(m).toFixed(1)} min of production, +4% all output<br>${gotHTML(G.missionReward(m))}</div>` + wide('go:' + m.id, st === 'ok', st === 'busy' ? 'Another mission in flight' : 'Launch · ' + fmtT(G.missionTime(m)), m.cost);
       else foot = `<div class="fact">${m.fact}</div>`;
-      const doss = curLayout === 'dossier' ? ` data-a="doss:mis:${m.id}" role="button" tabindex="0"` : '';
-      h += `<div class="card ${st === 'done' ? 'done' : ''}"><div class="row"><div class="grow"${doss}><div class="t">${m.n}${curLayout === 'dossier' ? '<i class="doss-cue">›</i>' : ''}</div><div class="d">${m.sub} · real flight: ${m.real}</div></div>${st === 'done' ? '<span class="tag" style="color:var(--ok)">Reached</span>' : ''}</div>${foot}</div>`;
+      h += `<div class="card ${st === 'done' ? 'done' : ''}"><div class="row"><div class="grow"><div class="t">${m.n}</div><div class="d">${m.sub} · real flight: ${m.real}</div></div>${st === 'done' ? '<span class="tag" style="color:var(--ok)">Reached</span>' : ''}</div>${foot}</div>`;
     }
   } else if (s === 'sol') {
-    if (!ckLive || S.mis || S.voy) h += '<canvas class="map" data-map="solar"></canvas><div class="d" style="margin-bottom:8px">Planets are shown where they are today. A ring marks a world where you have a base.</div>';
+    h += '<div class="panel"><div class="ph">Sol system // Live ephemeris</div><canvas class="map" data-map="solar"></canvas><div class="pf">Planets are shown where they are today. A ring marks a world where you have a base.</div></div>';
     const isOpen = b => S.done[STATIONS.find(s => s.id === b.st).at] ? 0 : 1;
     h += '<div class="bgrid">';
     for (const b of [...BASES].sort((a, b) => isOpen(a) - isOpen(b))) {
       const x = STATIONS.find(s => s.id === b.st), q = G.stQuote(x.id), open = S.done[x.at];
-      const doss = curLayout === 'dossier' ? ` data-a="doss:base:${b.st}" role="button" tabindex="0"` : '';
-      h += `<div class="card ${open ? '' : 'locked'}"><div class="row"><div class="grow"${doss}><div class="t">${x.n}${curLayout === 'dossier' ? '<i class="doss-cue">›</i>' : ''}</div><div class="d">${b.body} · ${b.au} AU · light ${fmtT(b.au * 499)}</div></div><span class="tag">${q.lv} / ${x.mods.length}</span></div><div class="d d-out" style="color:var(--ok)">${open ? x.txt : 'Reach ' + MISSIONS.find(m => m.id === x.at).n + ' to build here'}</div>${segBar(q.lv, x.mods.length)}${q.lv ? `<div class="d d-desc">Built: ${x.mods.slice(0, q.lv).join(', ')}</div>` : ''}${open && !q.max ? wide('st:' + x.id, q.ok, 'Build ' + x.mods[q.lv], q.cost) : ''}</div>`;
+      h += `<div class="card ${open ? '' : 'locked'}"><div class="row"><div class="grow"><div class="t">${x.n}</div><div class="d">${b.body} · ${b.au} AU · light ${fmtT(b.au * 499)}</div></div><span class="tag">${q.lv} / ${x.mods.length}</span></div><div class="d d-out" style="color:var(--ok)">${open ? x.txt : 'Reach ' + MISSIONS.find(m => m.id === x.at).n + ' to build here'}</div>${segBar(q.lv, x.mods.length)}${q.lv ? `<div class="d d-desc">Built: ${x.mods.slice(0, q.lv).join(', ')}</div>` : ''}${open && !q.max ? wide('st:' + x.id, q.ok, 'Build ' + x.mods[q.lv], q.cost) : ''}</div>`;
     }
     h += '</div>';
   } else {
-    if (!ckLive && S.voy) h += `<canvas class="map flight" data-map="voyage" style="aspect-ratio:16/9"></canvas><div class="d" style="margin-bottom:8px">${S.voy.ret ? 'Return leg to Sol: the Ark flips halfway to decelerate back into home orbit before launching again.' : 'Brachistochrone flip-and-burn: accelerates, coasts, rotates 180° at midpoint, then brakes into orbit. Returns automatically at the same transit time.'}</div>`;
-    if (!ckLive) h += '<canvas class="map" data-map="stars"></canvas><div class="d">Real stars around the Sun, seen from above the celestial equator. Rings mark 10, 20, 40 light-years (log scale). Tap a ringed star.</div>';
-    else if (S.voy) h += `<div class="d" style="margin-bottom:8px">${S.voy.ret ? 'Return leg to Sol — Ark flips at midpoint to brake into home orbit.' : 'Outbound brachistochrone flip-and-burn — returns automatically at the same transit time.'}</div>`;
+    if (S.voy) h += `<canvas class="map flight" data-map="voyage" style="aspect-ratio:16/9"></canvas><div class="d" style="margin-bottom:8px">${S.voy.ret ? 'Return leg to Sol: the Ark flips halfway to decelerate back into home orbit before launching again.' : 'Brachistochrone flip-and-burn: accelerates, coasts, rotates 180° at midpoint, then brakes into orbit. Returns automatically at the same transit time.'}</div>`;
+    h += '<div class="panel"><div class="ph">Local stellar neighborhood // Equatorial projection</div><canvas class="map" data-map="stars"></canvas><div class="pf">Real stars around the Sun, seen from above the celestial equator. Rings mark 10, 20, 40 light-years (log scale). Tap a ringed star.</div></div>';
     const sys = SYSTEMS.find(x => x.id === ui.sys);
-    if (sys && curLayout !== 'dossier') h += sysCard(sys);
+    if (sys) h += sysCard(sys);
     h += '<h2>Known systems<span>' + Object.keys(S.col).length + ' / ' + SYSTEMS.length + ' settled</span></h2><div class="bgrid">';
-    h += SYSTEMS.map(x => `<button class="card" style="display:block;width:100%;text-align:left" data-a="${curLayout === 'dossier' ? 'doss:star:' : 'sys:'}${x.id}"><div class="row"><div class="grow"><div class="t">${x.name}</div><div class="d">${x.ly} ly · ${x.spec} · ${x.planets.length} planet${x.planets.length > 1 ? 's' : ''}</div></div><span class="tag" style="color:${S.col[x.id] ? 'var(--ok)' : 'var(--mute)'}">${S.col[x.id] ? 'Level ' + S.col[x.id] : 'Unsettled'}</span></div></button>`).join('');
+    h += SYSTEMS.map(x => `<button class="card" style="display:block;width:100%;text-align:left" data-a="sys:${x.id}"><div class="row"><div class="grow"><div class="t">${x.name}</div><div class="d">${x.ly} ly · ${x.spec} · ${x.planets.length} planet${x.planets.length > 1 ? 's' : ''}</div></div><span class="tag" style="color:${S.col[x.id] ? 'var(--ok)' : 'var(--mute)'}">${S.col[x.id] ? 'Level ' + S.col[x.id] : 'Unsettled'}</span></div></button>`).join('');
     h += '</div>';
   }
   return h;
@@ -403,10 +366,9 @@ function vShip() {
     const e = G.engineNext();
     h += `<div class="card ${!e ? 'done' : ''}"><div class="row"><div class="grow"><div class="t">Engine: ${ENGINES[S.ship.engine].n}</div><div class="d">${ENGINES[S.ship.engine].d}</div></div><span class="tag"${!e ? ' style="color:var(--ok)"' : ''}>${S.ship.engine + 1} / ${ENGINES.length}</span></div>${segBar(S.ship.engine + 1, ENGINES.length)}`;
     if (e) h += `<div class="fact">Next: <b>${e.n}</b>. ${e.d}</div>` + (S.tech[e.tech] ? wide('eng', G.can(e.cost), 'Fit new engine', e.cost) : `<div class="d" style="color:var(--warn);margin-top:6px">Research “${TECH[e.tech].n}” in the Lab${G.techReqMet(TECH[e.tech]) ? '' : ` (${G.techReqText(TECH[e.tech]).toLowerCase()} first)`}.</div>`);
-    h += `</div><h2>Systems</h2><div class="${curLayout === 'console' ? 'ctiles' : 'bgrid'}">`;
+    h += `</div><h2>Systems</h2><div class="bgrid">`;
     for (const m of MODULES) {
       const q = G.modQuote(m.id), lv = S.ship[m.id] || 0;
-      if (curLayout === 'console') { h += `<button class="ctile ${q.ok && !q.max ? 'ok' : ''} ${q.max ? 'max' : ''}" data-a="mod:${m.id}">${tileIco(m.id)}<small>${m.d.replace(/ per level.*/, '').replace(/^\+/, '+')}</small><b>${lv}<em>/${m.max || '∞'}</em></b><span class="nm">${m.n}</span>${bar(m.max ? lv / m.max : Math.min(1, lv / 20))}<span class="cc ${q.ok ? '' : 'no'}">${q.max ? 'Max' : costPlain(q.cost)}</span></button>`; continue; }
       h += `<div class="card ${q.max ? 'done' : ''}"><div class="row"><div class="n">${lv}<div class="d">/${m.max || '∞'}</div></div><div class="grow"><div class="t">${m.n}</div><div class="d d-desc">${m.d}${m.max ? '' : ' · no cap'}</div></div>${q.max ? '<span class="tag" style="color:var(--ok)">Max</span>' : btn('mod:' + m.id, q.ok, 'Upgrade', q.cost)}</div>${m.max ? bar(lv / m.max) : ''}</div>`;
     }
     h += '</div>';
@@ -446,7 +408,7 @@ function skillTile(s, selId, docId) {
   const isDocOn = !!(s.doc && docId === s.id);
   const isDocOff = !!(s.doc && lv > 0 && docId !== s.id);
   const cls = ['sk-tile', st, isDocOn && 'doc-on', isDocOff && 'doc-off', s.id === selId && 'sel'].filter(Boolean).join(' ');
-  const left = s.doc ? (isDocOn ? '<b style="color:var(--ok)">★ ON</b>' : isDocOff ? 'OFF' : '◆ DOC') : 'T' + s.tier;
+  const left = s.doc ? (isDocOn ? '<b style="color:var(--ok)">★ ON</b>' : isDocOff ? 'OFF' : '◆ DOC') : 'T' + SKILL[s.id].tier;
   const right = st === 'done' ? '<b style="color:var(--ok)">MAX</b>'
     : st === 'active' ? `<b style="color:var(--acc)">${lv}/${s.max}</b>`
     : st === 'lp' ? `<b style="color:var(--gold)">${s.lp} LP</b>`
@@ -570,7 +532,7 @@ function vLab(rt) {
   h += '<div class="sub sub-br">' + BRANCHES.map(b => `<button class="${ui.branch === b.id ? 'on' : ''}" data-a="br:${b.id}">${({c:'Compute',x:'Explore'})[b.id] || b.n.split(' ')[0]}${[1,2,3,4,5,6].some(i => G.techState(b.id + i) === 'ok') ? '<em class="dot"></em>' : ''}</button>`).join('') + '</div>';
   const b = BRANCHES.find(b => b.id === ui.branch);
   const owned = Object.keys(S.tech).length, avail = Object.values(TECH).filter(t => S.tech[t.id] || G.techReqMet(t)).length;
-  h += `<h2>${b.n}<span>${owned} / ${avail}${avail < 36 ? ' available (36 total)' : ' researched'}</span></h2><div class="${curLayout === 'console' ? 'ctiles' : 'bgrid'}">`;
+  h += `<h2>${b.n}<span>${owned} / ${avail}${avail < 36 ? ' available (36 total)' : ' researched'}</span></h2><div class="bgrid">`;
   for (let i = 1; i <= 6; i++) {
     const t = TECH[b.id + i], st = G.techState(t.id);
     if (st === 'gated') {
@@ -580,9 +542,7 @@ function vLab(rt) {
     }
     const eff = Object.entries(t.eff).map(([k, v]) => k === 'slots' ? `+${v} crew berth${v > 1 ? 's' : ''}` : k === 'tap' ? `+${v} base tap, payload +10 s` : `+${Math.round(v * 100)}% ${({all:'all production', cr:'credits', metal:'metals', ice:'water ice', sci:'science', he3:'helium-3', am:'antimatter', mine:'mining', speed:'mission speed', power:'grid energy', voyage:'voyage speed', cheap:'discount', off:'offline output', colx:'colony bonus', crewx:'crew bonus'})[k] || k}`).join(', ');
     const prev = st === 'locked' ? `<div class="d" style="color:var(--warn)">Research “${TECH[b.id + t.tier].n}” first.</div>` : '';
-    if (curLayout === 'console') { h += `<button class="ctile ${st === 'ok' ? 'ok' : ''} ${st === 'done' ? 'max' : ''}" data-a="res:${t.id}">${tileIco('tech')}<small>Tier ${i}</small><b>${st === 'done' ? '✓' : i}</b><span class="nm">${t.n}</span><span class="eff">${eff}</span><span class="cc ${st === 'ok' ? '' : 'no'}">${st === 'done' ? 'Researched' : st === 'locked' ? 'Locked' : fmt(t.cost) + ' SCI'}</span></button>`; continue; }
-    const doss = curLayout === 'dossier' ? ` data-a="doss:tech:${t.id}" role="button" tabindex="0"` : '';
-    h += `<div class="card ${st === 'done' ? 'done' : st === 'locked' ? 'locked' : ''}"><div class="row"><div class="grow"${doss}><div class="t">${t.n}${curLayout === 'dossier' ? '<i class="doss-cue">›</i>' : ''}</div><div class="d d-desc">${t.d}</div>${eff ? `<div class="d d-out" style="color:var(--ok)">${eff}</div>` : ''}${prev}</div>${st === 'done' ? '<span class="tag" style="color:var(--ok)">Done</span>' : btn('res:' + t.id, st === 'ok', st === 'locked' ? 'Locked' : 'Research', {sci:t.cost})}</div></div>`;
+    h += `<div class="card ${st === 'done' ? 'done' : st === 'locked' ? 'locked' : ''}"><div class="row"><div class="grow"><div class="t">${t.n}</div><div class="d d-desc">${t.d}</div>${eff ? `<div class="d d-out" style="color:var(--ok)">${eff}</div>` : ''}${prev}</div>${st === 'done' ? '<span class="tag" style="color:var(--ok)">Done</span>' : btn('res:' + t.id, st === 'ok', st === 'locked' ? 'Locked' : 'Research', {sci:t.cost})}</div></div>`;
   }
   h += '</div>';
   if (S.tech.x6 || S.tech[b.id + 6]) h += `<h2>Fundamental physics</h2><div class="card"><div class="row"><div class="n">${S.repeat}</div><div class="grow"><div class="t">Deeper theory</div><div class="d">+15% all production, forever repeatable</div></div>${btn('rep', G.can(G.repeatCost()), 'Research', G.repeatCost())}</div></div>`;
@@ -636,11 +596,11 @@ function vHQ(rt, tab = 'hq') {
   } else if (s === 'help') {
     h += vHelp();
   } else {
-    h += layoutCard() + themeCard() + notifCard() + (BETA_ON ? betaCard() : '') + cloudCard();
+    h += themeCard() + notifCard() + (BETA_ON ? betaCard() : '') + cloudCard();
     h += `<div class="card"><div class="t">Auto-save ${saveFailed ? '⚠' : '✓'}</div><div class="d">${saveFailed ? 'This device is blocking storage, so progress is not being kept.' : 'Saved on this device every 5 seconds and when you leave the app. Last save ' + (savedAt ? fmtT((now() - savedAt) / 1000) + ' ago.' : 'not yet.')}</div></div>`;
     h += `<div class="card"><div class="row"><div class="grow"><div class="t">Panel info</div><div class="d">Show the ⓘ Info helper button on each panel. Help stays available anytime.</div></div>${btn('pinfo', panelInfo, panelInfo ? 'On' : 'Off')}</div></div>`;
     h += `<div class="card"><div class="row"><div class="grow"><div class="t">Version ${esc(APP_VERSION)}</div><div class="d">${esc(CHANGELOG[0].title)}</div></div>${btn('changelog', true, 'What’s new')}</div></div>`;
-    h += `<div class="card"><div class="t">Back up your save</div><div class="d">Copy this code somewhere safe. To restore, paste a code and tap Load.</div><textarea id="io" spellcheck="false" placeholder="Save code"></textarea>${wide('export', true, 'Show my save code')}${wide('import', true, 'Load pasted code')}</div>`;
+    h += saveCard();
     h += `<div class="card">${wide('wipe', false, ui.confirm === 'wipe' ? 'Tap again to erase everything' : 'Erase save and restart')}</div>`;
     h += '<div class="card"><div class="t">Data sources</div><div class="d">Stars: HYG Database v4.1 (CC BY-SA 4.0). Exoplanets: Open Exoplanet Catalogue (MIT); Barnard’s Star planets from Basant et al. 2025. Flight times, costs and crew are simplified for play. Independent fan project, not affiliated with or endorsed by NASA.</div></div>';
   }
@@ -712,8 +672,7 @@ function vStats(rt) {
   const flight = S.mis ? `${MISSIONS.find(m => m.id === S.mis.id).n} <small>${fmtT((S.mis.end - t) / 1000)}</small>`
     : S.voy ? (S.voy.ret ? `Ark ← ${SYSTEMS.find(x => x.id === S.voy.id).name}` : `Ark → ${SYSTEMS.find(x => x.id === S.voy.id).name}`) + ` <small>${fmtT((S.voy.end - t) / 1000)}</small>` : 'None';
 
-  let h = (curLayout === 'dossier' ? '<div class="jbar"><button data-a="jump:st-off">Offline</button><button data-a="jump:st-lp">Legacy</button><button data-a="jump:st-act">Activity</button><button data-a="jump:st-mul">Mult</button><button data-a="jump:st-res">Res</button><button data-a="jump:st-prog">Progress</button></div>' : '') +
-    `<div class="kpis">
+  let h = `<div class="kpis">
     <div class="kpi"><small>Time played</small><b>${fmtT(played)}</b><span>Era ${S.eras + 1} · ${fmtT(eraSec)} this era</span></div>
     <div class="kpi"><small>Launches tapped</small><b>${S.taps.toLocaleString()}</b><span>${(S.payloads || 0).toLocaleString()} heavy payloads</span></div>
     <div class="kpi"><small>Legacy earned</small><b style="color:var(--gold)">${S.lp.toLocaleString()}</b><span>${S.lpFree.toLocaleString()} free · +${lpPend} pending</span></div>
@@ -1031,6 +990,54 @@ function loadPreset(id) {
   save(); scheduleNotifs();
   toast('Loaded: ' + p.n, 'big');
 }
+/* ---------- save slots and save files ---------- */
+const SLOTS = [1, 2, 3];
+const slotKey = n => 'lagrange.slot.' + n;
+const slotRead = n => { try { const d = JSON.parse(localStorage.getItem(slotKey(n))); return d && d.state && d.state.v === 1 ? d : null; } catch (e) { return null; } };
+const packSave = () => ({app:'lagrange-idle', savedAt: now(), ver: APP_VERSION, state: S});
+function applySave(st) {
+  if (!st || st.v !== 1) return false;
+  Cloud.forget();
+  for (const k of Object.keys(S)) delete S[k];
+  Object.assign(S, newState(now()), st);
+  save(); scheduleNotifs();
+  return true;
+}
+function loadText(text) {
+  let ok = false;
+  try { const d = JSON.parse(text); ok = applySave(d.state || d); } catch (e) {}
+  toast(ok ? 'Save loaded' : 'That file is not a Lagrange Idle save');
+  render();
+}
+const hasNativeFiles = () => typeof Native !== 'undefined' && !!Native.saveFile;
+window.nativeFileSaved = ok => toast(ok ? 'Save file written' : 'Could not write the file');
+window.nativeFileLoaded = text => loadText(text);
+function exportFile() {
+  const d = new Date(), p = x => String(x).padStart(2, '0');
+  const name = `lagrange-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`;
+  const data = JSON.stringify(packSave());
+  if (hasNativeFiles()) { Native.saveFile(name, data); return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([data], {type:'application/json'})); a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function importFile() {
+  if (hasNativeFiles()) { Native.openFile(); return; }
+  const i = document.createElement('input');
+  i.type = 'file'; i.accept = '.json,application/json';
+  i.onchange = () => { if (i.files[0]) i.files[0].text().then(loadText); };
+  i.click();
+}
+function saveCard() {
+  const rows = SLOTS.map(n => {
+    const d = slotRead(n);
+    const info = d ? `${new Date(d.savedAt).toLocaleString(undefined, {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})} · Era ${(d.state.eras || 0) + 1} · ${fmt(d.state.res.cr)} CR` : 'Empty';
+    return `<div class="slot"><div class="grow"><div class="t">Slot ${n}</div><div class="d">${info}</div></div>${btn('ssave:' + n, true, ui.confirm === 'ssave:' + n ? 'Overwrite?' : 'Save')}${d ? btn('sload:' + n, true, ui.confirm === 'sload:' + n ? 'Confirm?' : 'Load') : ''}</div>`;
+  }).join('');
+  const file = `<div class="filerow">${wide('fsave', true, 'Save to file')}${wide('fload', true, ui.confirm === 'fload' ? 'Replace progress?' : 'Load from file')}</div>`;
+  const code = ui.codeOpen ? `<textarea id="io" spellcheck="false" placeholder="Save code"></textarea>${wide('export', true, 'Show my save code')}${wide('import', true, 'Load pasted code')}` : '';
+  return `<div class="card"><div class="t">Save and load</div><div class="d" style="margin:2px 0 6px">Slots are kept inside the game. A save file stays on your phone even if you uninstall.</div>${rows}${file}<div class="d" style="margin-top:8px"><button class="link-btn" data-a="code">${ui.codeOpen ? 'Hide text code' : 'Use a text code instead'}</button></div>${code}</div>`;
+}
 function betaCard() {
   const sp = SPEEDS.map(v => `<button class="${gameSpeed === v ? 'on' : ''}" data-a="speed:${v}" aria-pressed="${gameSpeed === v}">×${v}</button>`).join('');
   const freeRow = `<div class="preset"><div class="grow"><div class="t">Free purchases</div><div class="d">Buy facilities, upgrades, tech, skill unlocks, flights, crew and Legacy perks without spending resources (unlock requirements stay active).</div></div>${btn('free', G.free, G.free ? 'On' : 'Off')}</div>`;
@@ -1060,7 +1067,7 @@ function fit(cv) {
 function drawSolar(cv) {
   const [c, w] = fit(cv), m = w / 2, R = a => 16 + Math.pow(a / 30.1, 0.45) * (m - 30);
   const days = (now() - Date.UTC(2000, 0, 1, 12)) / 86400e3;
-  c.font = '10px PlexCond, sans-serif'; c.textAlign = 'center';
+  c.font = '10px PlexMono, monospace'; c.textAlign = 'center';
   c.fillStyle = '#d8b774'; c.beginPath(); c.arc(m, m, 6, 0, 7); c.fill();
   c.fillStyle = TC.mute; c.globalAlpha = 0.55;
   for (let i = 0; i < 240; i++) { const a = i * 2.39996, r = R(2.2 + (i * 0.618 % 1) * 1.1); c.fillRect(m + Math.cos(a) * r, m + Math.sin(a) * r, 1, 1); }
@@ -1085,106 +1092,22 @@ function starXY(s, m) {
 }
 function drawStars(cv) {
   const [c, w] = fit(cv), m = w / 2;
-  c.font = '10px PlexCond, sans-serif'; c.textAlign = 'center';
+  c.font = '10px PlexMono, monospace'; c.textAlign = 'center';
   for (const ly of [10, 20, 40]) { const r = Math.log(1 + ly / 6) / Math.log(1 + 80 / 6) * (m - 18); c.strokeStyle = TC.line; c.beginPath(); c.arc(m, m, r, 0, 7); c.stroke(); c.fillStyle = TC.mute; c.fillText(ly + ' ly', m, m + r - 3); }
   for (const s of SKY) { const [x, y] = starXY({x:s[0], y:s[1], ly:Math.hypot(s[0], s[1], s[2])}, m); c.globalAlpha = 0.45; c.fillStyle = SPC[s[3]] || '#ff9d7a'; const z = Math.max(0.8, 2.6 - s[5] / 6); c.beginPath(); c.arc(x, y, z, 0, 7); c.fill(); }
   c.globalAlpha = 1;
-  c.fillStyle = '#ffd166'; c.beginPath(); c.arc(m, m, 4, 0, 7); c.fill(); c.fillText('Sun', m, m - 7);
+  c.strokeStyle = TC.line; c.beginPath(); c.moveTo(18, m); c.lineTo(w - 18, m); c.moveTo(m, 18); c.lineTo(m, w - 18); c.stroke();
+  c.fillStyle = '#a98449'; c.beginPath(); c.arc(m, m, 5, 0, 7); c.fill(); c.fillText('SOL', m - 16, m - 8);
   for (const s of SYSTEMS) {
     const [x, y] = starXY(s, m), sel = ui.sys === s.id;
     c.fillStyle = SPC[s.spec[0]] || '#ff9d7a'; c.beginPath(); c.arc(x, y, 3, 0, 7); c.fill();
     c.strokeStyle = S.col[s.id] ? TC.ok : sel ? TC.acc : TC.blue; c.lineWidth = sel ? 2 : 1; c.beginPath(); c.arc(x, y, 7, 0, 7); c.stroke(); c.lineWidth = 1;
-    if (sel || S.col[s.id] || s.ly < 9) { c.fillStyle = TC.text; c.fillText(s.name, x, y - 10); }
+    const target = S.voy ? S.voy.id === s.id : sel;
+    if (target) { c.strokeStyle = TC.text; c.beginPath(); c.arc(x, y, 10, 0, 7); c.moveTo(x - 15, y); c.lineTo(x - 5, y); c.moveTo(x + 5, y); c.lineTo(x + 15, y); c.moveTo(x, y - 15); c.lineTo(x, y - 5); c.moveTo(x, y + 5); c.lineTo(x, y + 15); c.stroke(); }
+    if (target || sel || S.col[s.id] || s.ly < 9) { const half = c.measureText(s.name).width / 2 + 3; c.fillStyle = TC.text; c.fillText(s.name, Math.max(half, Math.min(w - half, x)), y - (target ? 19 : 10)); }
     if (S.voy && S.voy.id === s.id) { const p = Math.min(1, (now() - S.voy.start) / (S.voy.end - S.voy.start)), f = S.voy.ret ? 1 - p : p; c.strokeStyle = S.voy.ret ? TC.ok : TC.acc; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(m, m); c.lineTo(x, y); c.stroke(); c.setLineDash([]); c.fillStyle = S.voy.ret ? TC.ok : TC.acc; c.beginPath(); c.arc(m + (x - m) * f, m + (y - m) * f, 4, 0, 7); c.fill(); }
   }
 }
-function drawSolarWide(cv) {
-  const r = cv.getBoundingClientRect(); if (!r.width || !r.height) return;
-  const d = Math.min(2, window.devicePixelRatio || 1), w = Math.round(r.width), h = Math.round(r.height);
-  if (cv.width !== w * d || cv.height !== h * d) { cv.width = w * d; cv.height = h * d; }
-  const c = cv.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, w, h);
-  const cx = w / 2, cy = h / 2 + 2, rxMax = w * 0.44, ryMax = h * 0.42;
-  const days = (now() - Date.UTC(2000, 0, 1, 12)) / 86400e3;
-  // subtle crosshairs
-  c.strokeStyle = TC.line; c.lineWidth = 0.7; c.globalAlpha = 0.65;
-  c.beginPath(); c.moveTo(12, cy); c.lineTo(w - 12, cy); c.moveTo(cx, 12); c.lineTo(cx, h - 12); c.stroke();
-  c.globalAlpha = 1;
-  const R = a => Math.pow(a / 30.1, 0.45);
-  c.font = '9px PlexCond, sans-serif'; c.textAlign = 'center';
-  // belt dots
-  c.fillStyle = TC.mute; c.globalAlpha = 0.4;
-  for (let i = 0; i < 160; i++) {
-    const a = i * 2.39996, f = 0.14 + R(2.2 + (i * 0.618 % 1) * 1.1) * 0.84;
-    c.fillRect(cx + Math.cos(a) * rxMax * f, cy + Math.sin(a) * ryMax * f, 1, 1);
-  }
-  c.globalAlpha = 1;
-  for (const p of PLANETS) {
-    const f = 0.12 + R(p.au) * 0.86, rx = rxMax * f, ry = ryMax * f;
-    c.strokeStyle = TC.line; c.lineWidth = 0.8; c.beginPath(); c.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); c.stroke();
-    if (p.L0 === null) continue;
-    const a = (p.L0 + 360 * days / p.P) * Math.PI / 180;
-    const px = cx + Math.cos(a) * rx, py = cy - Math.sin(a) * ry;
-    c.fillStyle = p.c; c.beginPath(); c.arc(px, py, p.au > 5 && p.au < 10 ? 5 : 3.3, 0, Math.PI * 2); c.fill();
-    const base = BASES.find(b => b.body === p.n || (p.n === 'Earth' && b.body === 'Earth orbit'));
-    if (base && (S.st[base.st] || (p.n === 'Earth' && S.st.gate))) { c.strokeStyle = TC.acc; c.lineWidth = 1.2; c.beginPath(); c.arc(px, py, 7.5, 0, Math.PI * 2); c.stroke(); }
-    if (p.au === 1 || p.au === 1.52 || p.au === 5.2 || p.au === 9.54 || p.au === 30.1) {
-      c.fillStyle = TC.mute; c.fillText(p.n, Math.max(24, Math.min(w - 24, px)), py - 7);
-    }
-  }
-  c.fillStyle = '#d8b774'; c.beginPath(); c.arc(cx, cy, 5, 0, Math.PI * 2); c.fill();
-  c.textAlign = 'left'; c.font = '600 9px ui-monospace, monospace'; c.fillStyle = TC.mute;
-  c.fillText('SOL SYSTEM · J2000', 10, 14);
-  const doneCnt = Object.keys(S.done).length;
-  c.textAlign = 'right'; c.fillStyle = TC.text;
-  c.fillText(`${doneCnt}/${MISSIONS.length} MIS`, w - 10, 14);
-}
-/* ---------- CONSOLE layout: dense tiles (big number + thin progress bar) and a pinned live-activity bar ---------- */
-const TILE_ICON = {
-  cr:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9 12h6M12 9v6', sci:'M12 12m-1.6 0a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0M12 12c5-8 9-8 9-5s-4 8-9 5zM12 12c-5 8-9 8-9 5s4-8 9-5z',
-  metal:'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5', ice:'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z', he3:'M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M8 15h8',
-  am:'M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M3 12h4M17 12h4M12 3v4M12 17v4', pow:'M13 2L4 14h7l-1 8 9-12h-7z',
-  hull:'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z', hab:'M9 8m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M3 20c0-3 3-5 6-5s6 2 6 5M17 6a3 3 0 0 1 0 6M18 15c2 .5 3 2.5 3 5', reactor:'M13 2L4 14h7l-1 8 9-12h-7z',
-  cargo:'M3 8l9-5 9 5v9l-9 5-9-5zM3 8l9 5 9-5M12 13v9', nav:'M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0-18 0M15.5 8.5l-2 5-5 2 2-5z', comms:'M5 12a7 7 0 0 1 14 0M8 12a4 4 0 0 1 8 0M12 12h.01M12 12v8',
-  tech:'M7 7h10v10H7zM10 10h4v4h-4zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4'
-};
-const facIconKey = f => f.pow > 0 ? 'pow' : (Object.keys(f.out || {})[0] || 'cr');
-const tileIco = (key, col) => `<svg class="ci" viewBox="0 0 24 24" style="stroke:${col || 'var(--acc)'}"><path d="${TILE_ICON[key] || TILE_ICON.cr}"/></svg>`;
-function facTile(f, n, q, next, prev, line) {
-  const dim = !q.ok;
-  return `<button class="ctile ${q.ok ? 'ok' : ''}" id="f-${f.id}" data-a="fac:${f.id}">${tileIco(facIconKey(f), rCol(facIconKey(f) === 'pow' ? 'cr' : facIconKey(f)))}<small>${line}</small><b>${n}</b><span class="nm">${f.n}</span>${bar(next ? (n - prev) / (next - prev) : 1)}<span class="cc ${dim ? 'no' : ''}">×${q.n} · ${costPlain(q.cost)}</span></button>`;
-}
-const costPlain = c => G.free ? 'Free' : Object.entries(c).map(([k, v]) => `${fmt(v)} ${RES[k].s}`).join(' ');
-function renderActivity() {
-  const el = $('#activity'); if (!el) return;
-  if (curLayout !== 'console') { if (el.innerHTML) el.innerHTML = ''; return; }
-  const items = [], t = now();
-  if (S.mis) { const m = MISSIONS.find(x => x.id === S.mis.id); items.push([SUBI.mis, 'Mission', m.n, (t - S.mis.start) / (S.mis.end - S.mis.start), fmtT((S.mis.end - t) / 1000), 'map.mis']); }
-  else if (S.voy) { const y = SYSTEMS.find(x => x.id === S.voy.id); items.push([SUBI.ark, S.voy.ret ? 'Ark returning' : 'Ark', y ? y.name : '', (t - S.voy.start) / (S.voy.end - S.voy.start), fmtT((S.voy.end - t) / 1000), 'map.star']); }
-  if (S.training && SKILL[S.training.id]) items.push([SUBI.skill, 'Training', SKILL[S.training.id].n, (t - S.training.start) / (S.training.end - S.training.start), fmtT((S.training.end - t) / 1000), 'lab.skill']);
-  if (!items.length) items.push([SUBI.mis, 'Idle', 'No flight or training under way', 0, 'Choose', 'map.mis']);
-  paint(el, items.map(([ic, k, n, p, tt, go]) => `<button class="act" data-a="actgo:${go}"><svg viewBox="0 0 24 24"><path d="${ic}"/></svg><span class="ak">${k}</span><span class="an">${n}</span><i class="ab"><u style="width:${Math.max(0, Math.min(100, p * 100)).toFixed(1)}%"></u></i><span class="at">${tt}</span></button>`).join(''));
-}
-function renderCockpit() {
-  const host = $('#cockpit-stage'); if (!host) return;
-  if (curLayout !== 'cockpit') { if (host.innerHTML) host.innerHTML = ''; return; }
-  const mode = S.voy ? 'voyage' : S.mis ? 'flight' : (ui.tab === 'map' && ui.sub.map === 'star') ? 'stars' : 'solar-wide';
-  const label = S.voy ? (S.voy.ret ? 'Ark returning' : 'Ark outbound') + ' · ' + fmtT((S.voy.end - now()) / 1000)
-    : S.mis ? MISSIONS.find(m => m.id === S.mis.id).n + ' · ' + fmtT((S.mis.end - now()) / 1000)
-    : mode === 'stars' ? 'Solar neighborhood · tap a star'
-    : 'Sol System · live ephemeris';
-  const html = ui.ckOpen
-    ? `<div class="ck-view ck-${mode}"><canvas class="map ck-cv" data-map="${mode}"></canvas></div><div class="ck-lip"><span class="ck-lbl">${label}</span><i class="ck-grip" aria-hidden="true"></i><button class="ck-btn" data-a="ckflip" aria-label="Collapse orbital view">Hide ▴</button></div>`
-    : `<div class="ck-lip ck-min"><span class="ck-lbl">${label}</span><button class="ck-btn" data-a="ckflip" aria-label="Expand orbital view">Orbital view ▾</button></div>`;
-  paint(host, html);
-  const cv = host.querySelector('canvas');
-  if (cv) {
-    const k = cv.getAttribute('data-map');
-    if (k === 'solar-wide') drawSolarWide(cv);
-    else if (k === 'stars') drawStars(cv);
-    else drawFlight(cv);
-  }
-}
-
 /* ---------- DOM patching ---------- */
 function morph(from, to) {
   const a = from.childNodes, b = to.childNodes;
@@ -1207,18 +1130,19 @@ function morph(from, to) {
 function paint(el, html) { const t = el.cloneNode(false); t.innerHTML = html; morph(el, t); }
 
 const ICONS = {
-  base:['Base','M3 21h18M6 21v-7l6-4 6 4v7M10 21v-4h4v4M12 10V3l4 2-4 2'],
+  base:['Base','M3 11l9-7 9 7M5 10v10h14V10M9 20v-6h6v6'],
   map:['Map','M12 12m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M2 12c0-6 20-6 20 0s-20 6-20 0M19 6h.01'],
   ship:['Ship','M12 2c4 3 5 8 4 13H8C7 10 8 5 12 2zM8 12l-4 4v3l4-3M16 12l4 4v3l-4-3M10 18v3M14 18v3M12 9h.01'],
   lab:['Lab','M9 3h6M10 3v6L4 19a2 2 0 0 0 2 3h12a2 2 0 0 0 2-3L14 9V3M7 15h10'],
-  hq:['HQ','M9 8m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M3 20c0-3 2.8-5.5 6-5.5s6 2.5 6 5.5M16 6.2a2.8 2.8 0 0 1 0 5.3M17.5 14.8c2 .5 3.5 2.4 3.5 5.2']
+  hq:['HQ','M4 21V3h11v18M15 9h5v12M2 21h20M7 7h2M11 7h1M7 11h2M11 11h1M7 15h2M11 15h1M17 13h1M17 17h1']
 };
 const TABS = Object.keys(ICONS);
+const SECTION = {'base.fac':'Facilities', 'base.mine':'Mining operation', 'base.up':'Upgrades', 'map.mis':'Flight operations', 'map.sol':'Outposts', 'map.star':'Ephemeris', base:'Base', map:'Map', ship:'Engineering', lab:'Research', hq:'Headquarters'};
 const VIEWS = {base:vBase, map:vMap, ship:vShip, lab:vLab, hq:rt => vHQ(rt, 'hq'), sys:rt => vHQ(rt, 'sys')};
 
 function launchButton(rt) {
   const c = G.charge(now()), ready = c >= 1, cd = G.payloadCd();
-  const top = ready ? Object.entries(G.payload(rt)).slice(0, 3).map(([k, v]) => `+${fmt(v)} ${RES[k].s}`).join('  ') : `+${fmt(G.tapValue(rt))} CR per tap`;
+  const top = ready ? Object.entries(G.payload(rt)).slice(0, 3).map(([k, v]) => `<span style="color:${rCol(k)}">+${fmt(v)} ${RES[k].s}</span>`).join(' · ') : `<span style="color:${rCol('cr')}">+${fmt(G.tapValue(rt))} CR</span> per tap`;
   const sub = ready ? `${G.payloadSeconds()} s of all production` : `Heavy payload in ${Math.ceil((1 - c) * cd)} s`;
   return `<button class="launch ${ready ? 'ready' : ''}" data-a="tap"><i style="width:${(c * 100).toFixed(0)}%"></i><span>${ready ? 'LAUNCH PAYLOAD' : 'LAUNCH'}</span><small>${top} · ${sub}</small></button>`;
 }
@@ -1227,7 +1151,8 @@ function render() {
   const rt = G.rates();
   const show = ['cr','metal','ice','sci','he3','am'].filter(k => k === 'cr' || k === 'sci' || S.life[k] > 0 || (k === 'metal' && S.done.leo) || (k === 'ice' && S.done.leo));
   const betaTag = BETA_ON ? [gameSpeed !== 1 && '×' + gameSpeed, G.free && 'FREE'].filter(Boolean).join(' · ') : '';
-  paint($('#res'), show.map(k => `<div class="r"><small style="color:${rCol(k)}">${RES[k].n}</small><b>${fmt(S.res[k])}</b><i>+${fmt(rt.r[k])}/s</i></div>`).join(''));
+  paint($('#res'), show.map(k => `<div class="r"><small><span style="color:${rCol(k)}">[${k === 'am' ? 'AM' : RES[k].s.toUpperCase()}]</span> <span class="rn2">${RES[k].n.toUpperCase()}</span></small><b>${fmt(S.res[k])}</b><i>+${fmt(rt.r[k])}/s</i></div>`).join(''));
+  $('#res').classList.toggle('two', show.length <= 2);
   const fly = S.mis ? `<small>Mission</small>${fmtT((S.mis.end - now()) / 1000)}`
     : S.training ? `<small>Skill</small>${fmtT((S.training.end - now()) / 1000)}` : '';
   paint($('#goal'), `<b>NEXT</b><span>${G.objective()}</span><em>${S.boost > now() ? '<small>Flare</small>×2' : fly}</em>`);
@@ -1247,15 +1172,13 @@ function render() {
   const inSys = ui.tab === 'sys';
   const topLeft = inSys
     ? `<button class="topback" data-a="sysback" aria-label="Back"><svg viewBox="0 0 24 24"><path d="${BACK_ICON}"/></svg><span>Back</span></button>`
-    : `<div class="brand">Lagrange Idle${betaTag ? ` <em>${betaTag}</em>` : ''}</div>`;
+    : `<div class="brand"><span>LAGRANGE IDLE <s>//</s> MISSION CONTROL</span><small>v${APP_VERSION} // ${(SECTION[ui.tab + '.' + ui.sub[ui.tab]] || SECTION[ui.tab]).toUpperCase()}${betaTag ? `<em>${betaTag}</em>` : ''}</small></div>`;
   const topRight = `<div class="topacts">` +
     `<button class="topbtn ${inSys && ui.sub.sys === 'help' ? 'on' : ''}" data-a="helpgo" aria-label="Help and FAQ" title="Help"><svg viewBox="0 0 24 24"><path d="${SUBI.help}"/></svg></button>` +
     `<button class="topbtn ${inSys && ui.sub.sys !== 'help' ? 'on' : ''}" data-a="gear" aria-label="Settings and Stats" title="Settings"><svg viewBox="0 0 24 24"><path d="${GEAR}"/></svg></button>` +
     `</div>`;
   paint($('#topbar'), topLeft + topRight);
-  const cur = TABS.indexOf(ui.tab) >= 0 ? ui.tab : (ui.back && TABS.indexOf(ui.back) >= 0 ? ui.back : 'base');
-  paint($('#nav'), Object.entries(ICONS).map(([id, [n, d]], i) => `<button class="${ui.tab === id ? 'on' : ''}" data-a="tab:${id}"${curLayout === 'dial' ? ` style="--a:${(i - TABS.indexOf(cur)) * 10}deg"` : ''}><svg viewBox="0 0 24 24"><path d="${d}"/></svg>${n}${dots[id] ? '<em class="dot"></em>' : ''}</button>`).join(''));
-  renderActivity();
+  paint($('#nav'), Object.entries(ICONS).map(([id, [n, d]]) => `<button class="${ui.tab === id ? 'on' : ''}" data-a="tab:${id}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg>${n}${dots[id] ? '<em class="dot"></em>' : ''}</button>`).join(''));
   const view = $('#view'), key = ui.tab + ui.sub[ui.tab];
   // the guide goes under the sub-tab bar
   let html = VIEWS[ui.tab](rt);
@@ -1269,51 +1192,6 @@ function render() {
   for (const cv of view.querySelectorAll('canvas')) {
     const k = cv.getAttribute('data-map');
     (k === 'solar' ? drawSolar : k === 'stars' ? drawStars : drawFlight)(cv);
-  }
-  renderCockpit();
-}
-
-/* ---------- dossier bottom sheet ---------- */
-function openSheet(html) {
-  const sh = $('#sheet'); if (!sh) return;
-  sh.querySelector('.sheet-card').innerHTML = `<div class="sheet-bar"><i class="sheet-grip"></i><button class="sheet-x" data-a="shclose" aria-label="Close">Close ×</button></div>` + html;
-  sh.classList.add('open'); sh.setAttribute('aria-hidden', 'false');
-}
-function closeSheet() {
-  const sh = $('#sheet'); if (!sh) return;
-  sh.classList.remove('open'); sh.setAttribute('aria-hidden', 'true');
-}
-function showDossier(spec) {
-  const ci = (spec || '').indexOf(':'); if (ci < 0) return;
-  const kind = spec.slice(0, ci), id = spec.slice(ci + 1), rt = G.rates();
-  if (kind === 'fac') {
-    const f = FAC.find(x => x.id === id); if (!f) return;
-    const n = S.fac[f.id] || 0, q = G.facQuote(f.id, ui.mode), next = MILES.find(m => m > n);
-    const z = ZONES.find(x => x.id === f.z);
-    const out = f.pow > 0 ? `+${fmt(f.pow * G.facMult(f) * rt.md.power)} energy each (+${pct(G.gridGain(f.pow * G.facMult(f) * rt.md.power * q.n, rt.energy))} production for ×${q.n})`
-      : Object.entries(rt.per[f.id]).map(([k, v]) => `+${fmt(v)} ${effName[k]}/s each (${fmt(v * n)}/s total)`).join(' · ');
-    openSheet(`<div class="d">${z ? z.n : ''} · Owned: ${n}${next ? ' · ×2 at ' + next : ''}</div><h3>${f.n}</h3><p class="d">${f.d}</p><div class="fact">${out}</div>${wide('fac:' + f.id, q.ok, 'Build ×' + q.n, q.cost)}`);
-  } else if (kind === 'mis') {
-    const m = MISSIONS.find(x => x.id === id); if (!m) return;
-    const st = G.missionState(m);
-    let actHtml = st === 'done' ? '<div class="tag" style="color:var(--ok);display:inline-block;margin-top:8px">Reached</div>'
-      : st === 'flying' ? bar((now() - S.mis.start) / (S.mis.end - S.mis.start)) + `<div class="d" style="margin-top:6px">In flight · arrives in ${fmtT((S.mis.end - now()) / 1000)}</div>`
-      : st === 'engine' ? `<div class="d" style="color:var(--warn);margin-top:8px">Needs engine: ${ENGINES[m.eng].n} (Ship tab)</div>`
-      : wide('go:' + m.id, st === 'ok', st === 'busy' ? 'Another mission in flight' : 'Launch · ' + fmtT(G.missionTime(m)), m.cost);
-    openSheet(`<div class="d">${m.sub} · Real flight: ${m.real}</div><h3>${m.n}</h3><div class="reward">Reward: ${+G.rewardMinutes(m).toFixed(1)} min of production, +4% all output<br>${gotHTML(G.missionReward(m))}</div><div class="fact">${m.fact}</div>${actHtml}`);
-  } else if (kind === 'base') {
-    const b = BASES.find(x => x.st === id), x = STATIONS.find(s => s.id === id); if (!b || !x) return;
-    const q = G.stQuote(x.id), open = S.done[x.at];
-    openSheet(`<div class="d">${b.body} · ${b.au} AU · light time ${fmtT(b.au * 499)}</div><h3>${x.n}</h3><div class="d" style="color:var(--ok);margin:4px 0 8px">${open ? x.txt : 'Reach ' + MISSIONS.find(m => m.id === x.at).n + ' to build here'}</div>${segBar(q.lv, x.mods.length)}<div class="d" style="margin-top:6px">${q.lv ? 'Built: ' + x.mods.slice(0, q.lv).join(', ') : 'No modules built yet.'}</div>${open && !q.max ? wide('st:' + x.id, q.ok, 'Build ' + x.mods[q.lv], q.cost) : ''}`);
-  } else if (kind === 'tech') {
-    const t = TECH[id]; if (!t) return;
-    const st = G.techState(t.id);
-    const eff = Object.entries(t.eff).map(([k, v]) => k === 'slots' ? `+${v} crew berth${v > 1 ? 's' : ''}` : k === 'tap' ? `+${v} base tap, payload +10 s` : `+${Math.round(v * 100)}% ${({all:'all production', cr:'credits', metal:'metals', ice:'water ice', sci:'science', he3:'helium-3', am:'antimatter', mine:'mining', speed:'mission speed', power:'grid energy', voyage:'voyage speed', cheap:'discount', off:'offline output', colx:'colony bonus', crewx:'crew bonus'})[k] || k}`).join(', ');
-    openSheet(`<div class="d">Tier ${t.tier + 1} technology</div><h3>${t.n}</h3><p class="d">${t.d}</p>${eff ? `<div class="fact">${eff}</div>` : ''}${st === 'done' ? '<div class="tag" style="color:var(--ok);display:inline-block;margin-top:8px">Researched</div>' : wide('res:' + t.id, st === 'ok', st === 'locked' ? 'Locked' : 'Research', {sci:t.cost})}`);
-  } else if (kind === 'star') {
-    const sys = SYSTEMS.find(x => x.id === id); if (!sys) return;
-    ui.sys = sys.id;
-    openSheet(sysCard(sys));
   }
 }
 
@@ -1411,14 +1289,14 @@ const ACTIONS = {
   bye:(v, c) => { if (c === v) G.dismiss(v); else return v; },
   era:(v, c) => { if (!G.canEra()) return; if (c === 'era') { G.newEra(now()); ui.tab = 'base'; save(); scheduleNotifs(); } else return 'era'; },
   wipe:(v, c) => { if (c !== 'wipe') return 'wipe'; wiped = true; Cloud.forget(); try { localStorage.removeItem(SAVE_KEY); } catch (e) {} location.reload(); },
+  ssave:(v, c) => { if (slotRead(+v) && c !== 'ssave:' + v) return 'ssave:' + v; try { localStorage.setItem(slotKey(+v), JSON.stringify(packSave())); toast('Saved to slot ' + v); } catch (e) { toast('This device is blocking storage'); } },
+  sload:(v, c) => { if (c !== 'sload:' + v) return 'sload:' + v; const d = slotRead(+v); if (d && applySave(d.state)) toast('Slot ' + v + ' loaded'); },
+  fsave:() => { exportFile(); },
+  fload:(v, c) => { if (c !== 'fload') return 'fload'; importFile(); },
+  code:() => { ui.codeOpen = !ui.codeOpen; },
   export:() => { const t = $('#io'); t.value = btoa(unescape(encodeURIComponent(JSON.stringify(S)))); t.select(); try { document.execCommand('copy'); toast('Save code copied'); } catch (e) {} },
   import:() => { try { const s = JSON.parse(decodeURIComponent(escape(atob($('#io').value.trim())))); if (s.v !== 1) throw 0; Cloud.forget(); Object.assign(S, newState(now()), s); toast('Save loaded'); save(); scheduleNotifs(); } catch (e) { toast('That code is not valid'); } },
   theme:v => { applyTheme(v); backdrop(); },
-  layout:v => { applyLayout(v); const info = LAYOUTS.find(x => x.id === curLayout); if (info) toast('Layout: ' + info.n); },
-  ckflip:() => { ui.ckOpen = !ui.ckOpen; },
-  jump:v => { const el = document.getElementById(v); if (el) el.scrollIntoView({behavior:'smooth', block:'start'}); },
-  doss:v => { showDossier(v); },
-  shclose:() => { closeSheet(); },
   notif:() => { toggleNotif(); },
   notiftest:() => { notifMsg = ''; if (sendNotif('Lagrange Idle', 'Notifications are working.', '', true)) toast(hasNative() ? 'Test arrives in 5 s. Leave the app to see it.' : 'Test notification sent'); },
   speed:v => { setSpeed(v); },
@@ -1430,8 +1308,6 @@ const ACTIONS = {
   pinfo:() => { panelInfo = !panelInfo; try { localStorage.setItem(INFO_KEY, panelInfo ? '1' : '0'); } catch (e) {} },
   helpgo:() => { if (ui.tab === 'sys' && ui.sub.sys === 'help') ui.tab = ui.back || 'base'; else { if (ui.tab !== 'sys') ui.back = ui.tab; ui.tab = 'sys'; ui.sub.sys = 'help'; } ui.confirm = null; },
   gear:() => { if (ui.tab === 'sys' && ui.sub.sys !== 'help') ui.tab = ui.back || 'base'; else { if (ui.tab !== 'sys') ui.back = ui.tab; ui.tab = 'sys'; ui.sub.sys = 'set'; } ui.confirm = null; },
-  fold:v => { ui.fold = ui.fold || {}; ui.fold[v] = !ui.fold[v]; },
-  actgo:v => { const [t, sb] = v.split('.'); ui.tab = t; if (sb) ui.sub[t] = sb; ui.confirm = null; },
   sysback:() => { ui.tab = ui.back || 'base'; ui.confirm = null; },
   faqo:v => { ui.faqOpen = String(ui.faqOpen) === v ? null : (isNaN(v) ? v : +v); },
   about:() => { ui.guide = true; }, gotit:() => { S.seen[guideKey()] = 1; ui.guide = false; },
@@ -1449,7 +1325,6 @@ function act(el, x, y) {
     if (navigator.vibrate) navigator.vibrate(8);
   } else {
     ui.confirm = ACTIONS[a](v, ui.confirm) || null;
-    if (['fac', 'go', 'st', 'res', 'voy'].includes(a) && $('#sheet') && $('#sheet').classList.contains('open')) closeSheet();
   }
   drain(); render();
 }
@@ -1499,7 +1374,6 @@ function initSwipe() {
 }
 document.addEventListener('input', e => { if (e.target.id === 'faqq') { ui.faq = e.target.value; render(); } });
 document.addEventListener('click', e => {
-  if (e.target.id === 'sheet') { closeSheet(); return; }
   if (now() - swipeAt < 350 && e.target.closest('#view')) return;
   const el = e.target.closest('[data-a]');
   if (el) return act(el, e.clientX, e.clientY);
@@ -1508,12 +1382,11 @@ document.addEventListener('click', e => {
     const r = cv.getBoundingClientRect(), m = r.width / 2;
     let best = null, bd = 28;
     for (const s of SYSTEMS) { const [x, y] = starXY(s, m), d = Math.hypot(x - e.clientX + r.left, y - e.clientY + r.top); if (d < bd) { bd = d; best = s.id; } }
-    if (best) { ui.sys = best; if (curLayout === 'dossier') showDossier('star:' + best); render(); }
+    if (best) { ui.sys = best; render(); }
   }
 });
-/* Android back button: close dialog or sheet, else return to Base. Returns true when handled. */
+/* Android back button: close dialog, else return to Base. Returns true when handled. */
 window.gameBack = () => {
-  if ($('#sheet') && $('#sheet').classList.contains('open')) { closeSheet(); return true; }
   if ($('#modal').style.display === 'grid') { if (!Cloud.st.conflict) ACTIONS.close(); return true; }
   if (ui.tab !== 'base') { ui.tab = 'base'; render(); return true; }
   return false;
@@ -1573,7 +1446,6 @@ function loop() {
 document.addEventListener('visibilitychange', () => { if (document.hidden) window.gameSave(); else { Cloud.poll(); loop(); } });
 addEventListener('pagehide', save);
 applyTheme(curTheme, false);
-applyLayout(curLayout, false);
 backdrop();
 initSwipe();
 welcomeBack(G.offline(now()));

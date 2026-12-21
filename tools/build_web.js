@@ -10,6 +10,7 @@ const DIST = path.join(ROOT, 'dist');
 const FONTS = [
   ['Plex', 'ibm-plex-sans', [400, 600]],
   ['PlexCond', 'ibm-plex-sans-condensed', [600]],
+  ['PlexMono', 'ibm-plex-mono', [400, 600]],
 ];
 const SUBSETS = [
   ['latin', 'U+0000-00FF,U+2000-206F,U+2212'],
@@ -40,6 +41,20 @@ function loadBundleJs() {
   return js;
 }
 
+// Illustrations: src/img/<name>.(svg|png|webp|jpg) becomes the CSS class .art-<name>.
+// Slots without a file of their own show src/img/placeholder.svg.
+const MIME = { '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg' };
+function artCss() {
+  const dir = path.join(SRC, 'img');
+  const files = fs.readdirSync(dir).filter((f) => MIME[path.extname(f)]).sort();
+  files.sort((a, b) => b.startsWith('placeholder.') - a.startsWith('placeholder.'));
+  return files.map((f) => {
+    const name = path.basename(f, path.extname(f));
+    const uri = `data:${MIME[path.extname(f)]};base64,${fs.readFileSync(path.join(dir, f)).toString('base64')}`;
+    return `${name === 'placeholder' ? '.pic' : `.pic.art-${name}`}{background-image:url(${uri})}`;
+  }).join('');
+}
+
 function build() {
   let faces = '';
   for (const [fam, file, weights] of FONTS) {
@@ -52,7 +67,7 @@ function build() {
     }
   }
 
-  const css = faces + fs.readFileSync(path.join(SRC, 'style.css'), 'utf8');
+  const css = faces + fs.readFileSync(path.join(SRC, 'style.css'), 'utf8') + artCss();
   const js = loadBundleJs();
   const template = fs.readFileSync(path.join(SRC, 'index.html'), 'utf8');
   const html = template

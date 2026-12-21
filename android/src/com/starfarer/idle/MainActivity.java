@@ -12,6 +12,10 @@ import android.net.Uri;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebViewClient;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -32,7 +36,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         web = new WebView(this);
-        web.setBackgroundColor(0xFF05070D);
+        web.setBackgroundColor(0xFF090B0E);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -84,6 +88,45 @@ public class MainActivity extends Activity {
                 web.evaluateJavascript("window.nativeNotifResult && nativeNotifResult('" + r + "')", null);
             }
         });
+    }
+
+    private static final int REQ_SAVE = 21, REQ_OPEN = 22;
+
+    private static byte[] readAll(InputStream in) throws IOException {
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        byte[] chunk = new byte[8192];
+        for (int n; (n = in.read(chunk)) > 0; ) {
+            buf.write(chunk, 0, n);
+            if (buf.size() > 4 * 1024 * 1024) throw new IOException("file too large");
+        }
+        return buf.toByteArray();
+    }
+
+    /** The data waits in the cache so it survives Android closing the game while the picker is open. */
+    private File pendingSave() {
+        return new File(getCacheDir(), "pending-save.json");
+    }
+
+    @Override
+    protected void onActivityResult(int req, int result, Intent data) {
+        super.onActivityResult(req, result, data);
+        if (result != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        if (req == REQ_SAVE) {
+            boolean ok = false;
+            try (InputStream in = new FileInputStream(pendingSave());
+                 OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                out.write(readAll(in));
+                ok = true;
+            } catch (Exception e) { }
+            web.evaluateJavascript("window.nativeFileSaved && nativeFileSaved(" + ok + ")", null);
+        } else if (req == REQ_OPEN) {
+            String text = "";
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                text = new String(readAll(in), "UTF-8");
+            } catch (Exception e) { }
+            web.evaluateJavascript("window.nativeFileLoaded && nativeFileLoaded(" + JSONObject.quote(text) + ")", null);
+        }
     }
 
     private static boolean google(String url) {
@@ -177,6 +220,42 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void open(String url) {
             if (google(url)) startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        }
+
+        @JavascriptInterface
+        public void saveFile(final String name, final String data) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try (OutputStream o = new FileOutputStream(pendingSave())) {
+                        o.write(data.getBytes("UTF-8"));
+                        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                        i.addCategory(Intent.CATEGORY_OPENABLE);
+                        i.setType("application/json");
+                        i.putExtra(Intent.EXTRA_TITLE, name);
+                        startActivityForResult(i, REQ_SAVE);
+                    } catch (Exception e) {
+                        web.evaluateJavascript("window.nativeFileSaved && nativeFileSaved(false)", null);
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void openFile() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                        i.addCategory(Intent.CATEGORY_OPENABLE);
+                        i.setType("*/*");
+                        startActivityForResult(i, REQ_OPEN);
+                    } catch (Exception e) {
+                        web.evaluateJavascript("window.nativeFileLoaded && nativeFileLoaded('')", null);
+                    }
+                }
+            });
         }
 
         @JavascriptInterface

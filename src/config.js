@@ -10,8 +10,21 @@ const CONTRACTS_ON = true;
 
 /* Current version & release notes shown once after an update.
    Bump APP_VERSION and prepend a new entry in CHANGELOG for each release. */
-const APP_VERSION = '1.9.0';
+const APP_VERSION = '1.11.0';
 const CHANGELOG = [
+  {v:'1.11.0', title:'Save slots and save files', items:[
+    'Three save slots inside the game, plus saving to and loading from a file on your phone.',
+    'Map tabs now look like the other tabs.'
+  ]},
+  {v:'1.10.1', title:'Compact layout', items:[
+    'Smaller text, cards and bars, so more fits on the screen.',
+    'Tab icons now sit beside their labels.'
+  ]},
+  {v:'1.10.0', title:'Mission Control look', items:[
+    'New darker, calmer colours and larger text for phones.',
+    'Asteroids now have their own illustrations.',
+    'One interface layout: the alternative layouts have been removed.'
+  ]},
   {v:'1.9.0', title:'Two more layouts: Dial and Console', items:[
     'Rotary Dial: the five sections sit on a wheel at the bottom that turns to the one you tap.',
     'Console: dense three-column tiles with a big number and a thin progress bar (facilities, ship systems, technologies; tap a tile to buy), collapsible zones, a compact one-line resource bar, and a pinned live bar showing your mission, Ark voyage and skill training.',
