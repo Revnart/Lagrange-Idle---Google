@@ -32,7 +32,9 @@ const LAYOUTS = [
   {id:'classic', n:'Classic', d:'Flat cards & lists'},
   {id:'cockpit', n:'Cockpit', d:'Live orbital view + drawer'},
   {id:'bento', n:'Tile Grid', d:'2-column MFD tiles'},
-  {id:'dossier', n:'Dossier', d:'Drafting ledger + sheets'}
+  {id:'dossier', n:'Dossier', d:'Drafting ledger + sheets'},
+  {id:'dial', n:'Rotary Dial', d:'Wheel that turns to a section'},
+  {id:'console', n:'Console', d:'Tiles + live activity bar'}
 ];
 let curLayout = 'classic';
 try { const l = localStorage.getItem(LAYOUT_KEY); if (LAYOUTS.some(x => x.id === l)) curLayout = l; } catch (e) {}
@@ -49,11 +51,13 @@ function layoutIcon(id) {
   if (id === 'cockpit') return `<svg viewBox="0 0 36 28" ${s}><rect x="2" y="2" width="32" height="11" rx="1.5" opacity=".55"/><circle cx="18" cy="7.5" r="3"/><path d="M2 16a2 2 0 0 1 2-2h28a2 2 0 0 1 2 2v10H2z"/><line x1="14" y1="17" x2="22" y2="17"/><line x1="6" y1="21" x2="30" y2="21"/></svg>`;
   if (id === 'bento') return `<svg viewBox="0 0 36 28" ${s}><rect x="2" y="2" width="15" height="11" rx="2"/><rect x="19" y="2" width="15" height="11" rx="2"/><rect x="2" y="15" width="15" height="11" rx="2"/><rect x="19" y="15" width="15" height="11" rx="2"/></svg>`;
   if (id === 'dossier') return `<svg viewBox="0 0 36 28" ${s}><line x1="2" y1="4" x2="34" y2="4"/><line x1="2" y1="9" x2="24" y2="9"/><line x1="2" y1="14" x2="34" y2="14"/><line x1="2" y1="19" x2="28" y2="19"/><rect x="2" y="21" width="32" height="5" opacity=".45"/></svg>`;
+  if (id === 'dial') return `<svg viewBox="0 0 36 28" ${s}><rect x="2" y="2" width="32" height="24" rx="2" opacity=".5"/><path d="M2 22c6-8 26-8 32 0"/><circle cx="18" cy="17" r="2.2"/><circle cx="8" cy="20" r="1.3"/><circle cx="28" cy="20" r="1.3"/></svg>`;
+  if (id === 'console') return `<svg viewBox="0 0 36 28" ${s}><rect x="2" y="2" width="32" height="24" rx="2" opacity=".5"/><rect x="5" y="4" width="26" height="4"/><rect x="5" y="10" width="7.5" height="12"/><rect x="14.2" y="10" width="7.5" height="12"/><rect x="23.5" y="10" width="7.5" height="12"/></svg>`;
   return `<svg viewBox="0 0 36 28" ${s}><rect x="2" y="2" width="32" height="7" rx="1"/><rect x="2" y="11" width="32" height="7" rx="1"/><rect x="2" y="20" width="32" height="6" rx="1"/></svg>`;
 }
 function layoutCard() {
   const btns = LAYOUTS.map(l => `<button class="lay ${curLayout === l.id ? 'on' : ''}" data-a="layout:${l.id}" aria-pressed="${curLayout === l.id}">${layoutIcon(l.id)}<span class="lay-n">${esc(l.n)}</span><span class="lay-d">${esc(l.d)}</span></button>`).join('');
-  return `<div class="card lay-card"><div class="row"><div class="grow"><div class="t">Interface layout</div><div class="d">Compare four UI styles on the same save. Saved on this device.</div></div><span class="tag" style="color:var(--warn)">Beta</span></div><div class="lays">${btns}</div></div>`;
+  return `<div class="card lay-card"><div class="row"><div class="grow"><div class="t">Interface layout</div><div class="d">Compare six UI styles on the same save. Saved on this device.</div></div><span class="tag" style="color:var(--warn)">Beta</span></div><div class="lays">${btns}</div></div>`;
 }
 function applyTheme(id, persist = true) {
   if (!THEMES.some(x => x.id === id)) id = 'lagrange';
@@ -234,13 +238,15 @@ function vBase(rt) {
     h += `<div class="grid-line"><span>Energy grid ${fmt(rt.energy)}</span><b>+${pct(rt.grid - 1)} all production</b></div>` + jbar + seg(true);
     for (const z of ZONES) {
       if (!G.zoneOpen(z.id)) { h += `<h2 id="z-${z.id}">${z.n}<span>locked</span></h2><div class="card locked"><div class="d">Fly to ${MISSIONS.find(m => m.id === z.req).n} to open.</div></div>`; break; }
-      h += `<h2 id="z-${z.id}">${z.n}</h2><div class="bgrid">`;
-      for (const f of FAC.filter(f => f.z === z.id)) {
+      const cons = curLayout === 'console', folded = cons && ui.fold && ui.fold[z.id], zf = FAC.filter(f => f.z === z.id);
+      h += cons ? `<h2 id="z-${z.id}" class="fold" data-a="fold:${z.id}">${z.n}<span>${zf.reduce((t, f) => t + (S.fac[f.id] || 0), 0)} built ${folded ? '▸' : '▾'}</span></h2><div class="ctiles">` : `<h2 id="z-${z.id}">${z.n}</h2><div class="bgrid">`;
+      for (const f of folded ? [] : zf) {
         const n = S.fac[f.id] || 0, q = G.facQuote(f.id, ui.mode), next = MILES.find(m => m > n);
         const prev = [...MILES].reverse().find(m => m <= n) || 0;
         let out = Object.entries(rt.per[f.id]).map(([k, v]) => `+${fmt(v)} ${effName[k]}/s`);
         if (f.pow > 0) out = [`+${fmt(f.pow * G.facMult(f) * rt.md.power)} energy each`, `build: +${pct(G.gridGain(f.pow * G.facMult(f) * rt.md.power * q.n, rt.energy))} all production`];
         else out = [out.join(' · ') + ' each'];
+        if (curLayout === 'console') { h += facTile(f, n, q, next, prev, f.pow > 0 ? '+' + fmt(f.pow * G.facMult(f) * rt.md.power) + ' energy' : (Object.entries(rt.per[f.id]).map(([k, v]) => `+${fmt(v)} ${RES[k].s}/s`).join(' ') || 'idle')); continue; }
         const infoAct = curLayout === 'dossier' ? ` data-a="doss:fac:${f.id}" role="button" tabindex="0"` : '';
         h += `<div class="card" id="f-${f.id}"><div class="row"><div class="n">${n}</div><div class="grow"${infoAct}><div class="t">${f.n}${curLayout === 'dossier' ? '<i class="doss-cue">›</i>' : ''}</div><div class="d d-desc">${f.d}</div><div class="d d-out" style="color:var(--ok)">${out.join(' · ')}</div></div>${btn('fac:' + f.id, q.ok, 'Build ×' + q.n, q.cost)}</div>${n && next ? bar((n - prev) / (next - prev)) + `<div class="d d-mile">×2 at ${next}</div>` : ''}</div>`;
       }
@@ -397,9 +403,10 @@ function vShip() {
     const e = G.engineNext();
     h += `<div class="card ${!e ? 'done' : ''}"><div class="row"><div class="grow"><div class="t">Engine: ${ENGINES[S.ship.engine].n}</div><div class="d">${ENGINES[S.ship.engine].d}</div></div><span class="tag"${!e ? ' style="color:var(--ok)"' : ''}>${S.ship.engine + 1} / ${ENGINES.length}</span></div>${segBar(S.ship.engine + 1, ENGINES.length)}`;
     if (e) h += `<div class="fact">Next: <b>${e.n}</b>. ${e.d}</div>` + (S.tech[e.tech] ? wide('eng', G.can(e.cost), 'Fit new engine', e.cost) : `<div class="d" style="color:var(--warn);margin-top:6px">Research “${TECH[e.tech].n}” in the Lab${G.techReqMet(TECH[e.tech]) ? '' : ` (${G.techReqText(TECH[e.tech]).toLowerCase()} first)`}.</div>`);
-    h += '</div><h2>Systems</h2><div class="bgrid">';
+    h += `</div><h2>Systems</h2><div class="${curLayout === 'console' ? 'ctiles' : 'bgrid'}">`;
     for (const m of MODULES) {
       const q = G.modQuote(m.id), lv = S.ship[m.id] || 0;
+      if (curLayout === 'console') { h += `<button class="ctile ${q.ok && !q.max ? 'ok' : ''} ${q.max ? 'max' : ''}" data-a="mod:${m.id}">${tileIco(m.id)}<small>${m.d.replace(/ per level.*/, '').replace(/^\+/, '+')}</small><b>${lv}<em>/${m.max || '∞'}</em></b><span class="nm">${m.n}</span>${bar(m.max ? lv / m.max : Math.min(1, lv / 20))}<span class="cc ${q.ok ? '' : 'no'}">${q.max ? 'Max' : costPlain(q.cost)}</span></button>`; continue; }
       h += `<div class="card ${q.max ? 'done' : ''}"><div class="row"><div class="n">${lv}<div class="d">/${m.max || '∞'}</div></div><div class="grow"><div class="t">${m.n}</div><div class="d d-desc">${m.d}${m.max ? '' : ' · no cap'}</div></div>${q.max ? '<span class="tag" style="color:var(--ok)">Max</span>' : btn('mod:' + m.id, q.ok, 'Upgrade', q.cost)}</div>${m.max ? bar(lv / m.max) : ''}</div>`;
     }
     h += '</div>';
@@ -563,7 +570,7 @@ function vLab(rt) {
   h += '<div class="sub sub-br">' + BRANCHES.map(b => `<button class="${ui.branch === b.id ? 'on' : ''}" data-a="br:${b.id}">${({c:'Compute',x:'Explore'})[b.id] || b.n.split(' ')[0]}${[1,2,3,4,5,6].some(i => G.techState(b.id + i) === 'ok') ? '<em class="dot"></em>' : ''}</button>`).join('') + '</div>';
   const b = BRANCHES.find(b => b.id === ui.branch);
   const owned = Object.keys(S.tech).length, avail = Object.values(TECH).filter(t => S.tech[t.id] || G.techReqMet(t)).length;
-  h += `<h2>${b.n}<span>${owned} / ${avail}${avail < 36 ? ' available (36 total)' : ' researched'}</span></h2><div class="bgrid">`;
+  h += `<h2>${b.n}<span>${owned} / ${avail}${avail < 36 ? ' available (36 total)' : ' researched'}</span></h2><div class="${curLayout === 'console' ? 'ctiles' : 'bgrid'}">`;
   for (let i = 1; i <= 6; i++) {
     const t = TECH[b.id + i], st = G.techState(t.id);
     if (st === 'gated') {
@@ -573,6 +580,7 @@ function vLab(rt) {
     }
     const eff = Object.entries(t.eff).map(([k, v]) => k === 'slots' ? `+${v} crew berth${v > 1 ? 's' : ''}` : k === 'tap' ? `+${v} base tap, payload +10 s` : `+${Math.round(v * 100)}% ${({all:'all production', cr:'credits', metal:'metals', ice:'water ice', sci:'science', he3:'helium-3', am:'antimatter', mine:'mining', speed:'mission speed', power:'grid energy', voyage:'voyage speed', cheap:'discount', off:'offline output', colx:'colony bonus', crewx:'crew bonus'})[k] || k}`).join(', ');
     const prev = st === 'locked' ? `<div class="d" style="color:var(--warn)">Research “${TECH[b.id + t.tier].n}” first.</div>` : '';
+    if (curLayout === 'console') { h += `<button class="ctile ${st === 'ok' ? 'ok' : ''} ${st === 'done' ? 'max' : ''}" data-a="res:${t.id}">${tileIco('tech')}<small>Tier ${i}</small><b>${st === 'done' ? '✓' : i}</b><span class="nm">${t.n}</span><span class="eff">${eff}</span><span class="cc ${st === 'ok' ? '' : 'no'}">${st === 'done' ? 'Researched' : st === 'locked' ? 'Locked' : fmt(t.cost) + ' SCI'}</span></button>`; continue; }
     const doss = curLayout === 'dossier' ? ` data-a="doss:tech:${t.id}" role="button" tabindex="0"` : '';
     h += `<div class="card ${st === 'done' ? 'done' : st === 'locked' ? 'locked' : ''}"><div class="row"><div class="grow"${doss}><div class="t">${t.n}${curLayout === 'dossier' ? '<i class="doss-cue">›</i>' : ''}</div><div class="d d-desc">${t.d}</div>${eff ? `<div class="d d-out" style="color:var(--ok)">${eff}</div>` : ''}${prev}</div>${st === 'done' ? '<span class="tag" style="color:var(--ok)">Done</span>' : btn('res:' + t.id, st === 'ok', st === 'locked' ? 'Locked' : 'Research', {sci:t.cost})}</div></div>`;
   }
@@ -1130,6 +1138,32 @@ function drawSolarWide(cv) {
   c.textAlign = 'right'; c.fillStyle = TC.text;
   c.fillText(`${doneCnt}/${MISSIONS.length} MIS`, w - 10, 14);
 }
+/* ---------- CONSOLE layout: dense tiles (big number + thin progress bar) and a pinned live-activity bar ---------- */
+const TILE_ICON = {
+  cr:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM9 12h6M12 9v6', sci:'M12 12m-1.6 0a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0-3.2 0M12 12c5-8 9-8 9-5s-4 8-9 5zM12 12c-5 8-9 8-9 5s4-8 9-5z',
+  metal:'M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5', ice:'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z', he3:'M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M8 15h8',
+  am:'M12 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0M3 12h4M17 12h4M12 3v4M12 17v4', pow:'M13 2L4 14h7l-1 8 9-12h-7z',
+  hull:'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z', hab:'M9 8m-3 0a3 3 0 1 0 6 0a3 3 0 1 0-6 0M3 20c0-3 3-5 6-5s6 2 6 5M17 6a3 3 0 0 1 0 6M18 15c2 .5 3 2.5 3 5', reactor:'M13 2L4 14h7l-1 8 9-12h-7z',
+  cargo:'M3 8l9-5 9 5v9l-9 5-9-5zM3 8l9 5 9-5M12 13v9', nav:'M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0-18 0M15.5 8.5l-2 5-5 2 2-5z', comms:'M5 12a7 7 0 0 1 14 0M8 12a4 4 0 0 1 8 0M12 12h.01M12 12v8',
+  tech:'M7 7h10v10H7zM10 10h4v4h-4zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4'
+};
+const facIconKey = f => f.pow > 0 ? 'pow' : (Object.keys(f.out || {})[0] || 'cr');
+const tileIco = (key, col) => `<svg class="ci" viewBox="0 0 24 24" style="stroke:${col || 'var(--acc)'}"><path d="${TILE_ICON[key] || TILE_ICON.cr}"/></svg>`;
+function facTile(f, n, q, next, prev, line) {
+  const dim = !q.ok;
+  return `<button class="ctile ${q.ok ? 'ok' : ''}" id="f-${f.id}" data-a="fac:${f.id}">${tileIco(facIconKey(f), rCol(facIconKey(f) === 'pow' ? 'cr' : facIconKey(f)))}<small>${line}</small><b>${n}</b><span class="nm">${f.n}</span>${bar(next ? (n - prev) / (next - prev) : 1)}<span class="cc ${dim ? 'no' : ''}">×${q.n} · ${costPlain(q.cost)}</span></button>`;
+}
+const costPlain = c => G.free ? 'Free' : Object.entries(c).map(([k, v]) => `${fmt(v)} ${RES[k].s}`).join(' ');
+function renderActivity() {
+  const el = $('#activity'); if (!el) return;
+  if (curLayout !== 'console') { if (el.innerHTML) el.innerHTML = ''; return; }
+  const items = [], t = now();
+  if (S.mis) { const m = MISSIONS.find(x => x.id === S.mis.id); items.push([SUBI.mis, 'Mission', m.n, (t - S.mis.start) / (S.mis.end - S.mis.start), fmtT((S.mis.end - t) / 1000), 'map.mis']); }
+  else if (S.voy) { const y = SYSTEMS.find(x => x.id === S.voy.id); items.push([SUBI.ark, S.voy.ret ? 'Ark returning' : 'Ark', y ? y.name : '', (t - S.voy.start) / (S.voy.end - S.voy.start), fmtT((S.voy.end - t) / 1000), 'map.star']); }
+  if (S.training && SKILL[S.training.id]) items.push([SUBI.skill, 'Training', SKILL[S.training.id].n, (t - S.training.start) / (S.training.end - S.training.start), fmtT((S.training.end - t) / 1000), 'lab.skill']);
+  if (!items.length) items.push([SUBI.mis, 'Idle', 'No flight or training under way', 0, 'Choose', 'map.mis']);
+  paint(el, items.map(([ic, k, n, p, tt, go]) => `<button class="act" data-a="actgo:${go}"><svg viewBox="0 0 24 24"><path d="${ic}"/></svg><span class="ak">${k}</span><span class="an">${n}</span><i class="ab"><u style="width:${Math.max(0, Math.min(100, p * 100)).toFixed(1)}%"></u></i><span class="at">${tt}</span></button>`).join(''));
+}
 function renderCockpit() {
   const host = $('#cockpit-stage'); if (!host) return;
   if (curLayout !== 'cockpit') { if (host.innerHTML) host.innerHTML = ''; return; }
@@ -1193,15 +1227,6 @@ function render() {
   const rt = G.rates();
   const show = ['cr','metal','ice','sci','he3','am'].filter(k => k === 'cr' || k === 'sci' || S.life[k] > 0 || (k === 'metal' && S.done.leo) || (k === 'ice' && S.done.leo));
   const betaTag = BETA_ON ? [gameSpeed !== 1 && '×' + gameSpeed, G.free && 'FREE'].filter(Boolean).join(' · ') : '';
-  const inSys = ui.tab === 'sys';
-  const topLeft = inSys
-    ? `<button class="topback" data-a="sysback" aria-label="Back"><svg viewBox="0 0 24 24"><path d="${BACK_ICON}"/></svg><span>Back</span></button>`
-    : `<div class="brand">Lagrange Idle${betaTag ? ` <em>${betaTag}</em>` : ''}</div>`;
-  const topRight = `<div class="topacts">` +
-    `<button class="topbtn ${inSys && ui.sub.sys === 'help' ? 'on' : ''}" data-a="helpgo" aria-label="Help and FAQ" title="Help"><svg viewBox="0 0 24 24"><path d="${SUBI.help}"/></svg></button>` +
-    `<button class="topbtn ${inSys && ui.sub.sys !== 'help' ? 'on' : ''}" data-a="gear" aria-label="Settings and Stats" title="Settings"><svg viewBox="0 0 24 24"><path d="${GEAR}"/></svg></button>` +
-    `</div>`;
-  paint($('#topbar'), topLeft + topRight);
   paint($('#res'), show.map(k => `<div class="r"><small style="color:${rCol(k)}">${RES[k].n}</small><b>${fmt(S.res[k])}</b><i>+${fmt(rt.r[k])}/s</i></div>`).join(''));
   const fly = S.mis ? `<small>Mission</small>${fmtT((S.mis.end - now()) / 1000)}`
     : S.training ? `<small>Skill</small>${fmtT((S.training.end - now()) / 1000)}` : '';
@@ -1219,7 +1244,18 @@ function render() {
       !!(arkNow && S.done.helio && (!arkNow.tech || S.tech[arkNow.tech]) && G.can(arkNow.cost)),
     lab: Object.keys(TECH).some(id => G.techState(id) === 'ok') || (!S.training && G.skillAnyReady()),
     hq: (S.crew.length < md0.slots && G.can(G.recruitCost())) || PERKS.some(p => (S.perks[p.id] || 0) < p.max && S.lpFree >= G.perkCost(p)) || (CONTRACTS_ON && G.ctReady())};
-  paint($('#nav'), Object.entries(ICONS).map(([id, [n, d]]) => `<button class="${ui.tab === id ? 'on' : ''}" data-a="tab:${id}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg>${n}${dots[id] ? '<em class="dot"></em>' : ''}</button>`).join(''));
+  const inSys = ui.tab === 'sys';
+  const topLeft = inSys
+    ? `<button class="topback" data-a="sysback" aria-label="Back"><svg viewBox="0 0 24 24"><path d="${BACK_ICON}"/></svg><span>Back</span></button>`
+    : `<div class="brand">Lagrange Idle${betaTag ? ` <em>${betaTag}</em>` : ''}</div>`;
+  const topRight = `<div class="topacts">` +
+    `<button class="topbtn ${inSys && ui.sub.sys === 'help' ? 'on' : ''}" data-a="helpgo" aria-label="Help and FAQ" title="Help"><svg viewBox="0 0 24 24"><path d="${SUBI.help}"/></svg></button>` +
+    `<button class="topbtn ${inSys && ui.sub.sys !== 'help' ? 'on' : ''}" data-a="gear" aria-label="Settings and Stats" title="Settings"><svg viewBox="0 0 24 24"><path d="${GEAR}"/></svg></button>` +
+    `</div>`;
+  paint($('#topbar'), topLeft + topRight);
+  const cur = TABS.indexOf(ui.tab) >= 0 ? ui.tab : (ui.back && TABS.indexOf(ui.back) >= 0 ? ui.back : 'base');
+  paint($('#nav'), Object.entries(ICONS).map(([id, [n, d]], i) => `<button class="${ui.tab === id ? 'on' : ''}" data-a="tab:${id}"${curLayout === 'dial' ? ` style="--a:${(i - TABS.indexOf(cur)) * 10}deg"` : ''}><svg viewBox="0 0 24 24"><path d="${d}"/></svg>${n}${dots[id] ? '<em class="dot"></em>' : ''}</button>`).join(''));
+  renderActivity();
   const view = $('#view'), key = ui.tab + ui.sub[ui.tab];
   // the guide goes under the sub-tab bar
   let html = VIEWS[ui.tab](rt);
@@ -1394,6 +1430,8 @@ const ACTIONS = {
   pinfo:() => { panelInfo = !panelInfo; try { localStorage.setItem(INFO_KEY, panelInfo ? '1' : '0'); } catch (e) {} },
   helpgo:() => { if (ui.tab === 'sys' && ui.sub.sys === 'help') ui.tab = ui.back || 'base'; else { if (ui.tab !== 'sys') ui.back = ui.tab; ui.tab = 'sys'; ui.sub.sys = 'help'; } ui.confirm = null; },
   gear:() => { if (ui.tab === 'sys' && ui.sub.sys !== 'help') ui.tab = ui.back || 'base'; else { if (ui.tab !== 'sys') ui.back = ui.tab; ui.tab = 'sys'; ui.sub.sys = 'set'; } ui.confirm = null; },
+  fold:v => { ui.fold = ui.fold || {}; ui.fold[v] = !ui.fold[v]; },
+  actgo:v => { const [t, sb] = v.split('.'); ui.tab = t; if (sb) ui.sub[t] = sb; ui.confirm = null; },
   sysback:() => { ui.tab = ui.back || 'base'; ui.confirm = null; },
   faqo:v => { ui.faqOpen = String(ui.faqOpen) === v ? null : (isNaN(v) ? v : +v); },
   about:() => { ui.guide = true; }, gotit:() => { S.seen[guideKey()] = 1; ui.guide = false; },

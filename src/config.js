@@ -10,8 +10,13 @@ const CONTRACTS_ON = true;
 
 /* Current version & release notes shown once after an update.
    Bump APP_VERSION and prepend a new entry in CHANGELOG for each release. */
-const APP_VERSION = '1.8.0';
+const APP_VERSION = '1.9.0';
 const CHANGELOG = [
+  {v:'1.9.0', title:'Two more layouts: Dial and Console', items:[
+    'Rotary Dial: the five sections sit on a wheel at the bottom that turns to the one you tap.',
+    'Console: dense three-column tiles with a big number and a thin progress bar (facilities, ship systems, technologies; tap a tile to buy), collapsible zones, a compact one-line resource bar, and a pinned live bar showing your mission, Ark voyage and skill training.',
+    'Pick them in ⚙ › Settings › Interface layout, next to Cockpit, Tile Grid and Dossier.'
+  ]},
   {v:'1.8.0', title:'Flights and a roomier menu', items:[
     'Flight animations. Map › Missions shows your mission in flight: the Solar System trajectory with real gravity assists (Jupiter, Saturn, Uranus, Venus, Mars, the Moon), and ascent and orbit scenes for the first missions.',
     'Ark voyages animate a flip-and-burn flight in Map › Stars: burn, coast, turn the ship end over end, then brake with a retro burn. Speed, distance and phase are shown live.',
