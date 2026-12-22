@@ -6,6 +6,16 @@ const VER_KEY = 'lagrange.version.v1';
 const INFO_KEY = 'lagrange.panelinfo.v1';
 let panelInfo = true;
 try { panelInfo = localStorage.getItem(INFO_KEY) !== '0'; } catch (e) {}
+/* On/off choices made in ⚙ › Settings. Kept per device, outside the save file. */
+const PREF_KEY = 'lagrange.prefs.v1';
+const prefs = {haptics:true, tapBuzz:true, anim:true, stars:true, floats:true, awake:false, popups:true, welcome:true, facts:true, swipe:true, nMis:true, nVoy:true, nSkill:true};
+try { const p = JSON.parse(localStorage.getItem(PREF_KEY)) || {}; for (const k in prefs) if (typeof p[k] === 'boolean') prefs[k] = p[k]; } catch (e) {}
+/* Short, soft pulses (ms on, pause, on…). The browser ignores them on devices without a motor. */
+const BUZZ = {tap:8, soft:12, payload:[18, 60, 28], signal:[10, 50, 10], done:[20, 90, 20], big:[25, 80, 25, 80, 40]};
+function buzz(kind) {
+  if (!prefs.haptics || document.hidden || !navigator.vibrate) return;
+  try { navigator.vibrate(BUZZ[kind]); } catch (e) {}
+}
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const now = () => Date.now();
@@ -52,9 +62,9 @@ function syncNative() {
   if (!hasNative()) return;
   const plan = {};
   if (notifActive() && !(BETA_ON && gameSpeed !== 1)) {
-    if (S.mis) { const m = MISSIONS.find(m => m.id === S.mis.id); if (m) plan.mis = [S.mis.end, 'Lagrange Idle — Mission complete', `${m.n} reached. Time to plan the next one.`]; }
-    if (S.voy) { const y = SYSTEMS.find(x => x.id === S.voy.id); if (y) plan.voy = S.voy.ret ? [S.voy.end, 'Lagrange Idle — Ark returned', `Back at Sol from ${y.name} and ready to launch.`] : [S.voy.end, 'Lagrange Idle — Ark arrived', `${y.name} reached. Returning to Sol.`]; }
-    if (S.training && SKILL[S.training.id]) { const k = SKILL[S.training.id]; plan.skill = [S.training.end, 'Lagrange Idle — Skill trained', `${k.n} reached rank ${(S.skills[k.id] || 0) + 1} of ${k.max}.`]; }
+    if (prefs.nMis && S.mis) { const m = MISSIONS.find(m => m.id === S.mis.id); if (m) plan.mis = [S.mis.end, 'Lagrange Idle — Mission complete', `${m.n} reached. Time to plan the next one.`]; }
+    if (prefs.nVoy && S.voy) { const y = SYSTEMS.find(x => x.id === S.voy.id); if (y) plan.voy = S.voy.ret ? [S.voy.end, 'Lagrange Idle — Ark returned', `Back at Sol from ${y.name} and ready to launch.`] : [S.voy.end, 'Lagrange Idle — Ark arrived', `${y.name} reached. Returning to Sol.`]; }
+    if (prefs.nSkill && S.training && SKILL[S.training.id]) { const k = SKILL[S.training.id]; plan.skill = [S.training.end, 'Lagrange Idle — Skill trained', `${k.n} reached rank ${(S.skills[k.id] || 0) + 1} of ${k.max}.`]; }
   }
   for (const k of ['mis', 'voy', 'skill']) { try { if (plan[k]) Native.schedule(k, plan[k][1], plan[k][2], plan[k][0]); else Native.cancel(k); } catch (e) {} }
 }
@@ -69,9 +79,9 @@ function scheduleNotifs() {
   syncNative();
   if (!notifActive()) return;
   const t = now(), sp = BETA_ON ? gameSpeed : 1;
-  if (S.mis) notifTimer = setTimeout(() => loop(), Math.max(0, (S.mis.end - t) / sp) + 150);
-  if (S.voy) notifVoyTimer = setTimeout(() => loop(), Math.max(0, (S.voy.end - t) / sp) + 150);
-  if (S.training) notifSkillTimer = setTimeout(() => loop(), Math.max(0, (S.training.end - t) / sp) + 150);
+  if (prefs.nMis && S.mis) notifTimer = setTimeout(() => loop(), Math.max(0, (S.mis.end - t) / sp) + 150);
+  if (prefs.nVoy && S.voy) notifVoyTimer = setTimeout(() => loop(), Math.max(0, (S.voy.end - t) / sp) + 150);
+  if (prefs.nSkill && S.training) notifSkillTimer = setTimeout(() => loop(), Math.max(0, (S.training.end - t) / sp) + 150);
 }
 function sendNotif(title, body, tag, force = false, tab = 'map', sub = null) {
   if (!notifActive()) return false;
@@ -596,9 +606,8 @@ function vHQ(rt, tab = 'hq') {
   } else if (s === 'help') {
     h += vHelp();
   } else {
-    h += themeCard() + notifCard() + (BETA_ON ? betaCard() : '') + cloudCard();
+    h += notifCard() + optionCards() + themeCard() + (BETA_ON ? betaCard() : '') + cloudCard();
     h += `<div class="card"><div class="t">Auto-save ${saveFailed ? '⚠' : '✓'}</div><div class="d">${saveFailed ? 'This device is blocking storage, so progress is not being kept.' : 'Saved on this device every 5 seconds and when you leave the app. Last save ' + (savedAt ? fmtT((now() - savedAt) / 1000) + ' ago.' : 'not yet.')}</div></div>`;
-    h += `<div class="card"><div class="row"><div class="grow"><div class="t">Panel info</div><div class="d">Show the ⓘ Info helper button on each panel. Help stays available anytime.</div></div>${btn('pinfo', panelInfo, panelInfo ? 'On' : 'Off')}</div></div>`;
     h += `<div class="card"><div class="row"><div class="grow"><div class="t">Version ${esc(APP_VERSION)}</div><div class="d">${esc(CHANGELOG[0].title)}</div></div>${btn('changelog', true, 'What’s new')}</div></div>`;
     h += saveCard();
     h += `<div class="card">${wide('wipe', false, ui.confirm === 'wipe' ? 'Tap again to erase everything' : 'Erase save and restart')}</div>`;
@@ -800,6 +809,39 @@ function showConflict() {
   $('#modal>div').innerHTML = `<h3>Which save?</h3><p><b>Google Drive</b><br>${line(k.data.state, k.data.savedAt)}</p><p><b>This device</b><br>${line(S, S.last)}</p><p class="d">The other one will be replaced.</p><button class="buy wide ok" data-a="gcloud"><strong>Use Google Drive save</strong></button><button class="buy wide" data-a="gdevice"><strong>Keep this device</strong></button>`;
   $('#modal').style.display = 'grid';
 }
+const switchRow = (act, on, name, text) => `<div class="preset"><div class="grow"><div class="t">${name}</div><div class="d">${text}</div></div><button class="buy ${on ? 'ok' : ''}" data-a="${act}" role="switch" aria-checked="${on}" aria-label="${name}"><strong>${on ? 'On' : 'Off'}</strong></button></div>`;
+const optRow = (k, name, text) => switchRow('opt:' + k, prefs[k], name, text);
+const hasNativeAwake = () => typeof Native !== 'undefined' && !!Native.keepAwake;
+function optionCards() {
+  const card = (title, rows) => `<div class="card"><div class="t" style="margin-bottom:4px">${title}</div>${rows}</div>`;
+  return card('Vibration',
+      optRow('haptics', 'Haptics', 'Gentle pulses for payloads, signals, arrivals and big purchases.') +
+      (prefs.haptics ? optRow('tapBuzz', 'Vibrate on every tap', 'A very light tick on each LAUNCH.') : '')) +
+    card('Display',
+      optRow('anim', 'Animations', 'Sliding panels, blinking signals and smooth flight scenes. Off saves battery.') +
+      optRow('stars', 'Star background', 'The faint star field behind the panels.') +
+      optRow('floats', 'Tap numbers', 'Credits floating up from the LAUNCH button.') +
+      (hasNativeAwake() ? optRow('awake', 'Keep screen on', 'The screen does not sleep while the game is open. Uses more battery.') : '')) +
+    card('Messages and controls',
+      optRow('popups', 'Arrival windows', 'A full window with a fact when you reach a destination. Off shows a short message.') +
+      optRow('welcome', 'Welcome back summary', 'What you earned while you were away.') +
+      optRow('facts', 'Space facts', 'A short fact now and then.') +
+      switchRow('pinfo', panelInfo, 'Panel info', 'The ⓘ Info button on each panel. Help stays available.') +
+      optRow('swipe', 'Swipe between tabs', 'Swipe left or right to change tab.'));
+}
+function applyPrefs() {
+  document.documentElement.classList.toggle('still', !prefs.anim);
+  $('#stars').style.display = prefs.stars ? '' : 'none';
+  if (hasNativeAwake()) try { Native.keepAwake(prefs.awake); } catch (e) {}
+}
+function setPref(k, on) {
+  if (!(k in prefs)) return;
+  prefs[k] = on;
+  try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch (e) {}
+  applyPrefs();
+  if (k[0] === 'n') scheduleNotifs();
+  if (k === 'haptics' || k === 'tapBuzz') buzz('soft'); /* lets you feel it when switching on */
+}
 function themeCard() {
   const btns = THEMES.map(t => `<button class="th ${curTheme === t.id ? 'on' : ''}" data-a="theme:${t.id}" aria-pressed="${curTheme === t.id}"><span class="sw"><i style="background:${t.sw[0]}"></i><i style="background:${t.sw[1]}"></i><i style="background:${t.sw[2]}"></i></span><span>${esc(t.n)}</span></button>`).join('');
   return `<div class="card"><div class="t">Theme</div><div class="d">Choose the interface palette. Saved on this device.</div><div class="themes">${btns}</div></div>`;
@@ -811,7 +853,7 @@ function notifCard() {
   else if (perm === 'denied') h += `<div class="d" style="color:var(--warn);margin-top:6px">${hasNative() ? 'Blocked. Allow notifications for Lagrange Idle in Android Settings › Apps › Notifications, then turn them on here.' : 'Blocked by browser settings. Allow notifications for this site (or open the app in its own tab).'}</div>`;
   else {
     h += wide('notif', !on, on ? 'Disable notifications' : 'Enable notifications');
-    if (on) h += wide('notiftest', true, 'Send test notification');
+    if (on) h += optRow('nMis', 'Missions', 'A flight reached its destination.') + optRow('nVoy', 'Ark voyages', 'The Ark arrived or came home.') + optRow('nSkill', 'Skill training', 'A skill rank is finished.') + wide('notiftest', true, 'Send test notification');
   }
   if (notifMsg) h += `<div class="d" style="color:var(--gold);margin-top:6px">${esc(notifMsg)}</div>`;
   return h + '</div>';
@@ -1243,26 +1285,32 @@ function drain() {
       const m = MISSIONS.find(m => m.id === e.msg);
       const nt = Object.values(TECH).filter(t => t.req === m.id && !S.tech[t.id]);
       const lab = nt.length ? `<p class="d">Lab unlocked: <b style="color:var(--ok)">${nt.map(t => t.n).join(', ')}</b></p>` : '';
-      modal(`<h3>${m.n} reached</h3><p>${gotHTML(e.reward)}</p><p>All production +4%, permanently</p>${lab}<div class="fact" style="text-align:left">${m.fact}</div>`);
-      sendNotif('Lagrange Idle — Mission complete', `${m.n} reached! +4% all production permanently.`, `mis-${S.eras}-${m.id}`);
+      buzz('done');
+      if (!prefs.popups) toast(`${m.n} reached`, 'big');
+      else modal(`<h3>${m.n} reached</h3><p>${gotHTML(e.reward)}</p><p>All production +4%, permanently</p>${lab}<div class="fact" style="text-align:left">${m.fact}</div>`);
+      if (prefs.nMis) sendNotif('Lagrange Idle — Mission complete', `${m.n} reached! +4% all production permanently.`, `mis-${S.eras}-${m.id}`);
       scheduleNotifs();
     } else if (e.type === 'colony') {
       const s = SYSTEMS.find(s => s.id === e.msg);
       const nt = Object.keys(S.col).length === 1 ? Object.values(TECH).filter(t => t.req === 'col' && !S.tech[t.id]) : [];
       const lab = nt.length ? `<p class="d">Lab unlocked: <b style="color:var(--ok)">${nt.map(t => t.n).join(', ')}</b></p>` : '';
       const retNote = S.voy && S.voy.ret && S.voy.id === s.id ? `<p class="d">The Ark is returning to Sol (${fmtT((S.voy.end - now()) / 1000)}) before its next launch.</p>` : '';
-      modal(`<h3>${s.name}</h3><p>The Ark has arrived, ${s.ly} light-years from home. Colony level ${S.col[s.id]}.</p><p>+${8 * s.planets.length}% all production per level</p>${lab}${retNote}`);
-      sendNotif('Lagrange Idle — Ark arrived', `${s.name} reached (colony level ${S.col[s.id]}). Returning to Sol.`, `col-${S.eras}-${s.id}-${S.col[s.id]}`);
+      buzz('done');
+      if (!prefs.popups) toast(`Ark arrived at ${s.name}`, 'big');
+      else modal(`<h3>${s.name}</h3><p>The Ark has arrived, ${s.ly} light-years from home. Colony level ${S.col[s.id]}.</p><p>+${8 * s.planets.length}% all production per level</p>${lab}${retNote}`);
+      if (prefs.nVoy) sendNotif('Lagrange Idle — Ark arrived', `${s.name} reached (colony level ${S.col[s.id]}). Returning to Sol.`, `col-${S.eras}-${s.id}-${S.col[s.id]}`);
       scheduleNotifs();
     } else if (e.type === 'arkback') {
       const s = e.msg ? SYSTEMS.find(x => x.id === e.msg) : null;
+      buzz('done');
       toast(`Ark returned to Sol${s ? ' from ' + s.name : ''}`, 'big');
-      sendNotif('Lagrange Idle — Ark returned', `Back at Sol${s ? ' from ' + s.name : ''} and ready for its next voyage.`, `ark-ret-${S.eras}-${Date.now()}`);
+      if (prefs.nVoy) sendNotif('Lagrange Idle — Ark returned', `Back at Sol${s ? ' from ' + s.name : ''} and ready for its next voyage.`, `ark-ret-${S.eras}-${Date.now()}`);
       scheduleNotifs();
     } else if (e.type === 'skill') {
       const s = SKILL[e.msg];
+      buzz('done');
       toast(`Skill trained: ${s.n} ${e.lv}/${s.max}${e.inactive ? ' (activate in Skills)' : ''}`, 'big');
-      sendNotif('Lagrange Idle — Skill trained', `${s.n} reached rank ${e.lv} of ${s.max}.`, `sk-${s.id}-${e.lv}`, false, 'lab', 'skill');
+      if (prefs.nSkill) sendNotif('Lagrange Idle — Skill trained', `${s.n} reached rank ${e.lv} of ${s.max}.`, `sk-${s.id}-${e.lv}`, false, 'lab', 'skill');
       scheduleNotifs();
     } else toast(e.msg, e.type);
   }
@@ -1270,7 +1318,13 @@ function drain() {
 }
 
 /* ---------- input ---------- */
+/* A pulse when a purchase crosses a ×2 milestone. */
+function milestone(count, buy) {
+  const before = count(); buy(); const after = count();
+  if (MILES.some(m => before < m && after >= m)) buzz('signal');
+}
 const ACTIONS = {
+  opt:v => { setPref(v, !prefs[v]); },
   tab:v => { ui.tab = v; }, sub:v => { ui.sub[ui.tab] = v; }, br:v => { ui.branch = v; }, skbr:v => { ui.skBranch = v; },
   sksel:v => { if (SKILL[v]) ui.skSel[SKILL[v].b] = v; },
   skjump:v => { const s = SKILL[v]; if (s) { ui.skBranch = s.b; ui.skSel[s.b] = s.id; } },
@@ -1278,16 +1332,16 @@ const ACTIONS = {
   mode:v => { ui.mode = v === 'max' ? v : +v; },
   goskill:v => { ui.tab = 'lab'; ui.sub.lab = 'skill'; if (SKILL[v]) { ui.skBranch = SKILL[v].b; ui.skSel[SKILL[v].b] = v; } else if (v) ui.skBranch = v; },
   sys:v => { ui.sys = v; $('#view').scrollTop = 0; },
-  fac:v => G.buyFac(v, ui.mode), up:v => G.buyUp(v), drone:() => G.buyDrone(ui.mode), add:v => G.assign(v, 1), rm:v => G.assign(v, -1), auto:() => G.autoFill(),
-  go:v => { if (G.launch(v, now())) { toast('Liftoff!'); scheduleNotifs(); } }, eng:() => G.upgradeEngine(), mod:v => G.buyMod(v), st:v => G.buildStation(v), ark:() => G.buildArk(),
-  ctc:v => { const got = G.ctClaim(v); if (!got) return; toast('Contract complete: ' + Object.entries(got).slice(0, 3).map(([k, x]) => `+${fmt(x)} ${RES[k].s}`).join(' '), 'big'); save(); return true; },
-  voy:v => { if (G.depart(v, now())) { toast('The Ark is under way'); scheduleNotifs(); } }, res:v => G.research(v), rep:() => G.buyRepeat(),
+  fac:v => milestone(() => S.fac[v] || 0, () => G.buyFac(v, ui.mode)), up:v => { if (G.buyUp(v)) buzz('soft'); }, drone:() => milestone(() => S.drones, () => G.buyDrone(ui.mode)), add:v => G.assign(v, 1), rm:v => G.assign(v, -1), auto:() => G.autoFill(),
+  go:v => { if (G.launch(v, now())) { buzz('payload'); toast('Liftoff!'); scheduleNotifs(); } }, eng:() => { if (G.upgradeEngine()) buzz('done'); }, mod:v => G.buyMod(v), st:v => G.buildStation(v), ark:() => { if (G.buildArk()) buzz('big'); },
+  ctc:v => { const got = G.ctClaim(v); if (!got) return; buzz('signal'); toast('Contract complete: ' + Object.entries(got).slice(0, 3).map(([k, x]) => `+${fmt(x)} ${RES[k].s}`).join(' '), 'big'); save(); return true; },
+  voy:v => { if (G.depart(v, now())) { buzz('big'); toast('The Ark is under way'); scheduleNotifs(); } }, res:v => { if (G.research(v)) buzz('soft'); }, rep:() => G.buyRepeat(),
   skbuy:v => { if (G.unlockSkill(v)) save(); },
   sktrain:v => { const sw = !!(S.training && now() < S.training.end); if (G.startSkill(v, now())) { toast(`${sw ? 'Switched to' : 'Training'}: ${SKILL[v].n}`); save(); scheduleNotifs(); } },
   skstop:() => { if (G.pauseSkill(now())) { toast('Skill training paused'); save(); scheduleNotifs(); } },
   rec:() => G.recruit(), train:v => G.train(v), perk:v => G.buyPerk(v),
   bye:(v, c) => { if (c === v) G.dismiss(v); else return v; },
-  era:(v, c) => { if (!G.canEra()) return; if (c === 'era') { G.newEra(now()); ui.tab = 'base'; save(); scheduleNotifs(); } else return 'era'; },
+  era:(v, c) => { if (!G.canEra()) return; if (c === 'era') { G.newEra(now()); buzz('big'); ui.tab = 'base'; save(); scheduleNotifs(); } else return 'era'; },
   wipe:(v, c) => { if (c !== 'wipe') return 'wipe'; wiped = true; Cloud.forget(); try { localStorage.removeItem(SAVE_KEY); } catch (e) {} location.reload(); },
   ssave:(v, c) => { if (slotRead(+v) && c !== 'ssave:' + v) return 'ssave:' + v; try { localStorage.setItem(slotKey(+v), JSON.stringify(packSave())); toast('Saved to slot ' + v); } catch (e) { toast('This device is blocking storage'); } },
   sload:(v, c) => { if (c !== 'sload:' + v) return 'sload:' + v; const d = slotRead(+v); if (d && applySave(d.state)) toast('Slot ' + v + ' loaded'); },
@@ -1320,9 +1374,11 @@ function act(el, x, y) {
   const a = ci < 0 ? raw : raw.slice(0, ci), v = ci < 0 ? undefined : raw.slice(ci + 1);
   if (a === 'tap') {
     const r = G.tap(now()), f = document.createElement('div');
-    f.className = 'float'; f.textContent = r.heavy ? 'Payload delivered' : '+' + fmt(r.got.cr);
-    f.style.left = Math.min(x - 14, innerWidth - (r.heavy ? 140 : 70)) + 'px'; f.style.top = (y - 30) + 'px'; document.body.appendChild(f); setTimeout(() => f.remove(), 800);
-    if (navigator.vibrate) navigator.vibrate(8);
+    if (prefs.floats) {
+      f.className = 'float'; f.textContent = r.heavy ? 'Payload delivered' : '+' + fmt(r.got.cr);
+      f.style.left = Math.min(x - 14, innerWidth - (r.heavy ? 140 : 70)) + 'px'; f.style.top = (y - 30) + 'px'; document.body.appendChild(f); setTimeout(() => f.remove(), 800);
+    }
+    if (r.heavy) buzz('payload'); else if (prefs.tapBuzz) buzz('tap');
   } else {
     ui.confirm = ACTIONS[a](v, ui.confirm) || null;
   }
@@ -1343,6 +1399,7 @@ function initSwipe() {
   view.addEventListener('pointerdown', e => {
     if (!e.isPrimary) return clear();
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (!prefs.swipe) return clear();
     if ($('#modal').style.display === 'grid' || e.target.closest('input, textarea, select')) return clear();
     if (e.clientX > view.getBoundingClientRect().left + view.clientWidth) return clear();
     sw = {id: e.pointerId, x: e.clientX, y: e.clientY, t: now(), type: e.pointerType, drag: false};
@@ -1395,7 +1452,7 @@ window.gameBack = () => {
 /* ---------- signals, backdrop, loop ---------- */
 const SIGNALS = [['cr','SPONSOR'],['data','BURST'],['rock','COMET'],['storm','FLARE']];
 let sigKind = null, sigAt = now() + 100e3, sigUntil = 0;
-$('#signal').onclick = () => { if (!sigKind) return; toast(G.claimSignal(sigKind), 'big'); sigKind = null; $('#signal').style.display = 'none'; render(); };
+$('#signal').onclick = () => { if (!sigKind) return; buzz('signal'); toast(G.claimSignal(sigKind), 'big'); sigKind = null; $('#signal').style.display = 'none'; render(); };
 function signals(t) {
   if (!sigKind && t > sigAt) {
     const [k, ic] = SIGNALS[Math.floor(Math.random() * SIGNALS.length)];
@@ -1414,7 +1471,7 @@ function welcomeBack(o) {
   if (!o) return;
   const got = Object.entries(o.got).map(([k, v]) => `<p style="color:${rCol(k)}">+${fmt(v)} ${RES[k].n}</p>`).join('');
   const sk = o.skill && SKILL[o.skill.id] ? `<p style="color:var(--ok)">Skill trained: <b>${SKILL[o.skill.id].n} ${o.skill.lv}/${SKILL[o.skill.id].max}</b></p>` : '';
-  if (got || sk) modal(`<h3>Welcome back, Director</h3><p>Away ${fmtT(o.away)}. Your crews worked ${fmtT(o.counted)} at ${Math.round(o.eff * 100)}%.</p>${got}${sk}`);
+  if ((got || sk) && prefs.welcome) modal(`<h3>Welcome back, Director</h3><p>Away ${fmtT(o.away)}. Your crews worked ${fmtT(o.counted)} at ${Math.round(o.eff * 100)}%.</p>${got}${sk}`);
 }
 
 let lastSave = 0, lastFact = now(), lastCloud = 0;
@@ -1441,11 +1498,12 @@ function loop() {
   signals(t); drain(); render();
   if (t - lastSave > 5000) { save(); lastSave = t; }
   if (t - lastCloud > 60e3 && !document.hidden) { lastCloud = t; Cloud.sync(); }
-  if (t - lastFact > 240e3) { toast(FACTS[Math.floor(Math.random() * FACTS.length)]); lastFact = t; }
+  if (prefs.facts && t - lastFact > 240e3) { toast(FACTS[Math.floor(Math.random() * FACTS.length)]); lastFact = t; }
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) window.gameSave(); else { Cloud.poll(); loop(); } });
 addEventListener('pagehide', save);
 applyTheme(curTheme, false);
+applyPrefs();
 backdrop();
 initSwipe();
 welcomeBack(G.offline(now()));

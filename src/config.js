@@ -10,8 +10,13 @@ const CONTRACTS_ON = true;
 
 /* Current version & release notes shown once after an update.
    Bump APP_VERSION and prepend a new entry in CHANGELOG for each release. */
-const APP_VERSION = '1.11.0';
+const APP_VERSION = '1.12.0';
 const CHANGELOG = [
+  {v:'1.12.0', title:'Haptics and more settings', items:[
+    'Gentle vibration for heavy payloads, caught signals, arrivals, milestones and big purchases. Turn it off in ⚙ › Settings, or keep it and silence just the everyday taps.',
+    'New switches: animations, star background, tap numbers, keep screen on, arrival windows, welcome back summary, space facts and swiping between tabs.',
+    'Notifications can be chosen separately for missions, Ark voyages and skill training.'
+  ]},
   {v:'1.11.0', title:'Save slots and save files', items:[
     'Three save slots inside the game, plus saving to and loading from a file on your phone.',
     'Map tabs now look like the other tabs.'

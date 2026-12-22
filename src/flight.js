@@ -824,7 +824,7 @@ function drawFlight(cv) { if (cv.getAttribute('data-map') === 'voyage') drawVoya
 let flightT = 0;
 (function flightLoop(t) {
   requestAnimationFrame(flightLoop);
-  if (t - flightT < 33 || document.hidden) return;
+  if (t - flightT < 33 || document.hidden || document.documentElement.classList.contains('still')) return; /* still: redrawn by render() only */
   flightT = t;
   try { for (const cv of document.querySelectorAll('canvas[data-map=flight],canvas[data-map=voyage]')) drawFlight(cv); } catch (e) {}
 })(0);

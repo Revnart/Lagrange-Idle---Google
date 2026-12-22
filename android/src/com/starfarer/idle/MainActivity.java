@@ -26,6 +26,7 @@ import android.os.Bundle;
 import android.webkit.ValueCallback;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.view.WindowManager;
 
 /** Full-screen host for the offline game in assets/index.html. */
 public class MainActivity extends Activity {
@@ -254,6 +255,18 @@ public class MainActivity extends Activity {
                     } catch (Exception e) {
                         web.evaluateJavascript("window.nativeFileLoaded && nativeFileLoaded('')", null);
                     }
+                }
+            });
+        }
+
+        /** Keeps the display from sleeping while the game is on screen (Settings switch). */
+        @JavascriptInterface
+        public void keepAwake(final boolean on) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                    else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 }
             });
         }
