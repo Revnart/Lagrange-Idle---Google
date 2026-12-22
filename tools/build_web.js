@@ -69,8 +69,11 @@ function build() {
 
   const css = faces + fs.readFileSync(path.join(SRC, 'style.css'), 'utf8') + artCss();
   const js = loadBundleJs();
+  const iconPath = path.join(ROOT, 'android', 'res', 'mipmap-xxxhdpi', 'ic_launcher.png');
+  const iconUri = `data:image/png;base64,${fs.readFileSync(iconPath).toString('base64')}`;
   const template = fs.readFileSync(path.join(SRC, 'index.html'), 'utf8');
   const html = template
+    .replaceAll('/*ICON*/', iconUri)
     .replace('/*CSS*/', () => css)
     .replace('/*JS*/', () => js);
 

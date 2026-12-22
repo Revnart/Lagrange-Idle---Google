@@ -235,7 +235,12 @@ function vBase(rt) {
     if (!S.done.neo) h += '<div class="card"><div class="t">Asteroid mining is locked</div><div class="d">Reach the Near-Earth Asteroids (Map tab) to start building mining drones.</div></div>';
     else {
       const q = G.droneQuote(ui.mode), nx = MILES.find(m => m > S.drones);
-      h += seg() + `<div class="card"><div class="row"><div class="n">${S.drones}</div><div class="grow"><div class="t">Mining drones</div><div class="d">${G.idle()} idle${G.idle() > 0 && freeSites === 0 ? ' (all sites full)' : ''}${nx ? ' · fleet yield ×2 at ' + nx : ''}</div><div class="d">Fleet milestones ${MILES.filter(m => S.drones >= m).length}/${MILES.length} · drone count ∞</div></div>${btn('drone', q.ok, 'Build ×' + q.n, q.cost)}</div><button class="buy wide auto ${!S.autoAssign || (G.idle() > 0 && freeSites > 0) ? 'ok' : ''}" data-a="auto"><strong>Auto-assign: <b>${S.autoAssign ? 'ON' : 'OFF'}</b></strong></button></div><h2>Asteroid targets // Harvest logistics</h2><div class="bgrid">`;
+      const openRocks = ROCKS.filter(a => S.done[a.at]);
+      const prio = AUTO_PRIOS.includes(S.autoPrio) ? S.autoPrio : 'rich';
+      const prioLabel = {rich:'Richest', even:'Balanced', metal:RES.metal.s, ice:RES.ice.s, sci:RES.sci.s, cr:RES.cr.s, he3:RES.he3.s};
+      const prios = ['rich', 'even', ...['metal', 'ice', 'sci', 'cr', 'he3'].filter(k => openRocks.some(a => a.y[k] > 0))];
+      const prioRow = `<div class="prio"><span class="d">Priority</span><div class="seg prio-seg">${prios.map(k => `<button class="${prio === k ? 'on' : ''}" data-a="aprio:${k}">${prioLabel[k]}</button>`).join('')}</div></div>`;
+      h += seg() + `<div class="card"><div class="row"><div class="n">${S.drones}</div><div class="grow"><div class="t">Mining drones</div><div class="d">${G.idle()} idle${G.idle() > 0 && freeSites === 0 ? ' (all sites full)' : ''}${nx ? ' · fleet yield ×2 at ' + nx : ''}</div><div class="d">Fleet milestones ${MILES.filter(m => S.drones >= m).length}/${MILES.length} · drone count ∞</div></div>${btn('drone', q.ok, 'Build ×' + q.n, q.cost)}</div><button class="buy wide auto ${!S.autoAssign || (G.idle() > 0 && freeSites > 0) ? 'ok' : ''}" data-a="auto"><strong>Auto-assign: <b>${S.autoAssign ? 'ON' : 'OFF'}</b> · ${prioLabel[prio]}</strong></button>${prioRow}</div><h2>Asteroid targets // Harvest logistics</h2><div class="bgrid">`;
       for (const a of ROCKS) {
         const open = S.done[a.at], n = S.rocks[a.id] || 0;
         const y = Object.entries(a.y).map(([k, v]) => `${fmt(v * rt.md.mult[k] * rt.md.mine * G.droneMult() * rt.grid)} ${RES[k].s}`).join(', ');
@@ -596,10 +601,10 @@ function perkList(md) {
   }
   return h;
 }
-/* Awards: secret ones stay ??? until earned and carry a medal. Own art: src/img/medal-<id>.png */
+/* Awards: all carry a medal (default art-badge); secret ones stay ??? until earned. Own art: src/img/medal-<id>.png */
 function achCard(a) {
   const got = !!S.ach[a.id], hide = a.secret && !got;
-  const medal = a.secret ? `<div class="medal ${got ? '' : 'off'}"><i class="pic art-badge ${got ? 'art-medal-' + a.id : ''}"></i></div>` : '';
+  const medal = `<div class="medal ${got ? '' : 'off'}"><i class="pic art-badge ${got ? 'art-medal-' + a.id : ''}"></i></div>`;
   return `<div class="card ach ${got ? 'done' : ''}"><div class="row">${medal}<div class="grow"><div class="t">${hide ? '???' : a.n}</div><div class="d d-desc">${hide ? 'Secret award' : a.d}</div></div>${got ? '<span class="tag" style="color:var(--ok)">Earned</span>' : ''}</div></div>`;
 }
 function vHQ(rt, tab = 'hq') {
@@ -1361,7 +1366,7 @@ const ACTIONS = {
   mode:v => { ui.mode = v === 'max' ? v : +v; },
   goskill:v => { ui.tab = 'lab'; ui.sub.lab = 'skill'; if (SKILL[v]) { ui.skBranch = SKILL[v].b; ui.skSel[SKILL[v].b] = v; } else if (v) ui.skBranch = v; },
   sys:v => { ui.sys = v; $('#view').scrollTop = 0; },
-  fac:v => milestone(() => S.fac[v] || 0, () => G.buyFac(v, ui.mode)), up:v => { if (G.buyUp(v)) buzz('soft'); }, drone:() => milestone(() => S.drones, () => G.buyDrone(ui.mode)), add:v => G.assign(v, 1), rm:v => G.assign(v, -1), auto:() => G.autoFill(),
+  fac:v => milestone(() => S.fac[v] || 0, () => G.buyFac(v, ui.mode)), up:v => { if (G.buyUp(v)) buzz('soft'); }, drone:() => milestone(() => S.drones, () => G.buyDrone(ui.mode)), add:v => G.assign(v, 1), rm:v => G.assign(v, -1), auto:() => G.autoFill(), aprio:v => G.setAutoPrio(v),
   go:v => { if (G.launch(v, now())) { buzz('payload'); toast('Liftoff!'); scheduleNotifs(); } }, eng:() => { if (G.upgradeEngine()) buzz('done'); }, mod:v => G.buyMod(v), st:v => G.buildStation(v), ark:() => { if (G.buildArk()) buzz('big'); },
   ctc:v => { const got = G.ctClaim(v); if (!got) return; buzz('signal'); toast('Contract complete: ' + Object.entries(got).slice(0, 3).map(([k, x]) => `+${fmt(x)} ${RES[k].s}`).join(' '), 'big'); save(); return true; },
   voy:v => { if (G.depart(v, now())) { buzz('big'); toast('The Ark is under way'); scheduleNotifs(); } }, res:v => { if (G.research(v)) buzz('soft'); }, rep:() => G.buyRepeat(),

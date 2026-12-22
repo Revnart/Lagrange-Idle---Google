@@ -46,8 +46,9 @@ function newState(now) {
   return {v:1, res:{...zeroRes(), cr:20}, run:zeroRes(), life:zeroRes(), fac:{}, up:{}, tech:{}, repeat:0,
     drones:0, rocks:{}, ship:{engine:0}, st:{}, crew:[], recruits:0, done:{}, mis:null, ark:0, voy:null, col:{},
     skills:{}, skillP:{}, skillU:{}, training:null, doctrine:{}, docSwap:{},
-    lp:0, lpFree:0, perks:{}, eras:0, ach:{}, taps:0, payloads:0, signals:0, offCount:0, offSec:0, offCounted:0, eraStart:0, seen:{}, pay:0, last:now, start:now, boost:0, autoAssign:true, ct:null};
+    lp:0, lpFree:0, perks:{}, eras:0, ach:{}, taps:0, payloads:0, signals:0, offCount:0, offSec:0, offCounted:0, eraStart:0, seen:{}, pay:0, last:now, start:now, boost:0, autoAssign:true, autoPrio:'rich', ct:null};
 }
+const AUTO_PRIOS = ['rich', 'even', 'metal', 'ice', 'sci', 'cr', 'he3'];
 
 function createGame(S) {
   const G = {S, events:[], free:false};
@@ -312,14 +313,41 @@ function createGame(S) {
     if (d < 0 && cur <= 0) return false;
     S.rocks[id] = cur + d; S.autoAssign = false; return true;
   };
-  /* Put drones on the richest rocks first */
-  G.autoFill = () => {
+  /* Put drones on unlocked rocks according to the chosen priority */
+  G.autoFill = (prio) => {
+    const p = AUTO_PRIOS.includes(prio) ? prio : (AUTO_PRIOS.includes(S.autoPrio) ? S.autoPrio : 'rich');
+    const open = ROCKS.map((a, i) => ({a, i})).filter(x => S.done[x.a.at]);
     S.rocks = {};
     let left = S.drones;
-    for (const a of ROCKS.filter(a => S.done[a.at]).reverse()) {
-      const n = Math.min(left, G.slots(a)); S.rocks[a.id] = n; left -= n;
+    if (p === 'even') {
+      for (const x of open) S.rocks[x.a.id] = 0;
+      const caps = open.map(x => G.slots(x.a));
+      while (left > 0) {
+        let placed = false;
+        for (let idx = open.length - 1; idx >= 0 && left > 0; idx--) {
+          const id = open[idx].a.id;
+          if (S.rocks[id] < caps[idx]) { S.rocks[id]++; left--; placed = true; }
+        }
+        if (!placed) break;
+      }
+    } else {
+      const sorted = open.slice().sort((x, y) => {
+        if (p === 'rich') return y.i - x.i;
+        const ya = x.a.y[p] || 0, yb = y.a.y[p] || 0;
+        if ((ya > 0) !== (yb > 0)) return yb > 0 ? 1 : -1;
+        if (yb !== ya) return yb - ya;
+        return y.i - x.i;
+      });
+      for (const x of sorted) {
+        const n = Math.min(left, G.slots(x.a)); S.rocks[x.a.id] = n; left -= n;
+      }
     }
+    S.autoPrio = p;
     S.autoAssign = true;
+  };
+  G.setAutoPrio = (prio) => {
+    if (!AUTO_PRIOS.includes(prio)) return false;
+    G.autoFill(prio); return true;
   };
 
   /* ---------- ship, stations ---------- */
@@ -466,7 +494,7 @@ function createGame(S) {
       const m = MISSIONS.find(m => m.id === S.mis.id);
       const reward = G.missionReward(m);
       S.mis = null; S.done[m.id] = 1; for (const k in reward) gain(k, reward[k]);
-      if ((m.id === 'neo' || m.id === 'belt') && S.autoAssign) G.autoFill();
+      if (ROCKS.some(a => a.at === m.id) && S.autoAssign) G.autoFill();
       G.events.push({type:'mission', msg:m.id, reward});
     }
     if (S.voy && !S.voy.ret && now >= S.voy.end) {

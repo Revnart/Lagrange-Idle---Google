@@ -371,6 +371,10 @@ h2{font-weight:400;letter-spacing:.04em;border-bottom:0}
 .stepper .n .d{font:400 11.5px var(--head)}
 .buy.wide.auto strong{font-weight:400}
 .buy.wide.auto b{color:var(--acc)}
+.prio{display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap}
+.prio>.d{font:600 10.5px var(--head);letter-spacing:.08em;text-transform:uppercase;color:var(--mute);flex:none}
+.seg.prio-seg{margin:0;flex:1;justify-content:flex-end;flex-wrap:wrap;gap:0}
+.seg.prio-seg button{min-width:0;padding:4px 8px;font-size:11px;margin-left:-1px;margin-top:-1px}
 
 /* launch bar with hazard stripes */
 .launch{height:62px;padding:0 34px;border-radius:2px;border-color:var(--line2)}
