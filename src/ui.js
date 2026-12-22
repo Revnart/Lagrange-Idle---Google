@@ -1135,7 +1135,7 @@ const PRESETS = [
       life:{cr:5.5e13, metal:8.2e10, ice:4.1e10, sci:3.5e10},
       taps:2340, payloads:82, signals:22, offCount:9, offSec:126000, offCounted:112000, ageH:78};
   }},
-  {id:'ark', n:'5. Heliopause & The Ark', d:'Era 2 · 4/5 Ark stages · 10 LP free for skills/perks · 100% offline', build:() => {
+  {id:'ark', n:'5. Heliopause & The Ark', d:'Era 2 · Ark ready to build · 10 LP free for skills/perks · 100% offline', build:() => {
     const fac = {radio:160, solar:120, lab:130, factory:145, sats:125, orblab:115, regolith:105, icedrill:98, fission:68, colony:88, sabatier:82, marsmine:88, mirror:64, forge:62, europa:54, ganymede:56, titan:42, scoop:38, darklab:24, antifac:12};
     const done = _doneTo('helio'), st = {iss:10, gate:6, ares:8, ceres:7, titanst:5, venus:6, caloris:6, callisto:6, miranda:4, triton:3, sputnik:2};
     return {done, eras:1, lp:58, lpFree:10,
@@ -1144,7 +1144,7 @@ const PRESETS = [
       ship:{engine:5, hull:10, hab:6, reactor:10, cargo:12, nav:8, comms:8}, fac,
       up:_upsFor(fac, 9, ['antifac_0','b_p1','b_h1'], {done, drones:220, st}),
       tech:_toSet([..._techKeys(5), 'c6', 'l6']),
-      st, drones:220, ark:4,
+      st, drones:220, ark:0,
       crew:_crew([[0,2,7],[1,2,6],[2,3,8],[3,2,6],[4,1,6],[5,2,6],[6,1,5],[7,2,6],[8,1,5]]), recruits:18,
       res:{cr:2.4e17, metal:1.9e14, ice:8.5e13, sci:1.6e14, he3:1.8e9, am:4.2e6},
       run:{cr:6.5e17, metal:5.2e14, ice:2.3e14, sci:6.5e14, he3:4.8e9, am:1.1e7},

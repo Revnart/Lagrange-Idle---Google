@@ -16,7 +16,8 @@ const CHANGELOG = [
   {v:'1.15.0', title:'Voyage events and colony network', items:[
     'Two events happen on each outbound Ark voyage. Decide for extra output or a shorter flight; doing nothing is always safe.',
     'Some choices need a certain Ark variant or crew member.',
-    'Settled systems within 12 light-years of each other (or of Sol) form trade links. A link opens after light has crossed the gap.'
+    'Settled systems within 12 light-years of each other (or of Sol) form trade links. A link opens after light has crossed the gap.',
+    'Beta preset “Heliopause & The Ark” now starts before the first Ark stage.'
   ]},
   {v:'1.14.0', title:'Design your Ark', items:[
     'Every Ark stage now has variants. Mass sets the flight time; variants change colony output, expedition costs and speed. Built stages can be refitted.',
