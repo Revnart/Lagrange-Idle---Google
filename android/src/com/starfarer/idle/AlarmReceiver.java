@@ -7,32 +7,41 @@ import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Build;
 
 /** Fires when a mission, voyage or skill finishes while the game is closed or in the background. */
 public class AlarmReceiver extends BroadcastReceiver {
     static final String CHANNEL = "lagrange_done";
+    static final String PREFS = "lagrange_alarms";
 
-    static PendingIntent alarmIntent(Context ctx, String key, String title, String text, int flags) {
+    static PendingIntent alarmIntent(Context ctx, String key, String title, String text, long at, int flags) {
         Intent i = new Intent(ctx, AlarmReceiver.class);
         i.setAction("com.starfarer.idle.ALARM." + key);
         i.putExtra("key", key);
         i.putExtra("title", title);
         i.putExtra("text", text);
+        i.putExtra("at", at);
         return PendingIntent.getBroadcast(ctx, key.hashCode(), i, flags | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    static void schedule(Context ctx, String key, String title, String text, long at) {
+    static synchronized void schedule(Context ctx, String key, String title, String text, long at) {
         AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
-        PendingIntent pi = alarmIntent(ctx, key, title, text, PendingIntent.FLAG_UPDATE_CURRENT);
+        SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        PendingIntent pi = alarmIntent(ctx, key, title, text, at, PendingIntent.FLAG_UPDATE_CURRENT);
         am.cancel(pi);
-        if (at <= System.currentTimeMillis()) return;
+        if (at <= System.currentTimeMillis()) {
+            p.edit().remove("at_" + key).apply();
+            return;
+        }
+        p.edit().putLong("at_" + key, at).apply();
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
     }
 
-    static void cancel(Context ctx, String key) {
+    static synchronized void cancel(Context ctx, String key) {
         AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
-        PendingIntent pi = alarmIntent(ctx, key, "", "", PendingIntent.FLAG_UPDATE_CURRENT);
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove("at_" + key).apply();
+        PendingIntent pi = alarmIntent(ctx, key, "", "", 0L, PendingIntent.FLAG_UPDATE_CURRENT);
         am.cancel(pi);
         pi.cancel();
     }
@@ -40,8 +49,20 @@ public class AlarmReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context ctx, Intent intent) {
         String key = intent.getStringExtra("key");
+        if (key == null) return;
         // while the game is on screen it already tells the player itself
         if (MainActivity.foreground && !"test".equals(key)) return;
+        SharedPreferences p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        long savedAt = p.getLong("at_" + key, 0L);
+        long intentAt = intent.getLongExtra("at", 0L);
+        if (savedAt == 0L || (intentAt != 0L && intentAt != savedAt)) return;
+        long now = System.currentTimeMillis();
+        // Guard against early RTC wakeups / clock syncs: never notify before the target timestamp
+        if (now + 500L < savedAt) {
+            schedule(ctx, key, intent.getStringExtra("title"), intent.getStringExtra("text"), savedAt);
+            return;
+        }
+        p.edit().remove("at_" + key).apply();
         try {
             NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
             Notification.Builder b;
@@ -65,7 +86,7 @@ public class AlarmReceiver extends BroadcastReceiver {
                     .setContentText(intent.getStringExtra("text"))
                     .setContentIntent(tap).setAutoCancel(true)
                     .setPriority(Notification.PRIORITY_DEFAULT).setDefaults(Notification.DEFAULT_ALL);
-            nm.notify(key == null ? 1 : key.hashCode(), b.build());
+            nm.notify(key.hashCode(), b.build());
         } catch (Exception e) {
             // a failed notification must never crash the app
         }

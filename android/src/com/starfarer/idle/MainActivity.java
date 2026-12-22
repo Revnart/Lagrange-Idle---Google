@@ -68,6 +68,7 @@ public class MainActivity extends Activity {
         foreground = true;
         web.onResume();
         try { ((android.app.NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).cancelAll(); } catch (Exception e) { }
+        web.evaluateJavascript("window.gameSyncNotifs && gameSyncNotifs()", null);
     }
 
     @Override

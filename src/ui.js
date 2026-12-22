@@ -58,16 +58,21 @@ const notifSupported = () => hasNative() || typeof Notification !== 'undefined';
 const notifPerm = () => hasNative() ? Native.notifState() : typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
 const notifActive = () => notifOn && notifPerm() === 'granted';
 const saveNotif = () => { try { localStorage.setItem(NOTIF_KEY, notifOn ? '1' : '0'); } catch (e) {} };
+let lastSyncEnds = {mis:0, voy:0, skill:0};
 function syncNative() {
   if (!hasNative()) return;
   const plan = {};
   if (notifActive() && !(BETA_ON && gameSpeed !== 1)) {
-    if (prefs.nMis && S.mis) { const m = MISSIONS.find(m => m.id === S.mis.id); if (m) plan.mis = [S.mis.end, 'Lagrange Idle — Mission complete', `${m.n} reached. Time to plan the next one.`]; }
-    if (prefs.nVoy && S.voy) { const y = SYSTEMS.find(x => x.id === S.voy.id); if (y) plan.voy = S.voy.ret ? [S.voy.end, 'Lagrange Idle — Ark returned', `Back at Sol from ${y.name} and ready to launch.`] : [S.voy.end, 'Lagrange Idle — Ark arrived', `${y.name} reached. Returning to Sol.`]; }
-    if (prefs.nSkill && S.training && SKILL[S.training.id]) { const k = SKILL[S.training.id]; plan.skill = [S.training.end, 'Lagrange Idle — Skill trained', `${k.n} reached rank ${(S.skills[k.id] || 0) + 1} of ${k.max}.`]; }
+    if (prefs.nMis && S.mis) { const m = MISSIONS.find(m => m.id === S.mis.id); if (m) plan.mis = [Math.round(S.mis.end), 'Lagrange Idle — Mission complete', `${m.n} reached. Time to plan the next one.`]; }
+    if (prefs.nVoy && S.voy) { const y = SYSTEMS.find(x => x.id === S.voy.id); if (y) plan.voy = S.voy.ret ? [Math.round(S.voy.end), 'Lagrange Idle — Ark returned', `Back at Sol from ${y.name} and ready to launch.`] : [Math.round(S.voy.end), 'Lagrange Idle — Ark arrived', `${y.name} reached. Returning to Sol.`]; }
+    if (prefs.nSkill && S.training && SKILL[S.training.id]) { const k = SKILL[S.training.id]; plan.skill = [Math.round(S.training.end), 'Lagrange Idle — Skill trained', `${k.n} reached rank ${(S.skills[k.id] || 0) + 1} of ${k.max}.`]; }
   }
-  for (const k of ['mis', 'voy', 'skill']) { try { if (plan[k]) Native.schedule(k, plan[k][1], plan[k][2], plan[k][0]); else Native.cancel(k); } catch (e) {} }
+  for (const k of ['mis', 'voy', 'skill']) {
+    lastSyncEnds[k] = plan[k] ? plan[k][0] : 0;
+    try { if (plan[k]) Native.schedule(k, plan[k][1], plan[k][2], plan[k][0]); else Native.cancel(k); } catch (e) {}
+  }
 }
+window.gameSyncNotifs = () => scheduleNotifs();
 window.nativeNotifResult = r => {
   if (r === 'granted') { notifOn = true; saveNotif(); notifMsg = ''; scheduleNotifs(); toast('Notifications on'); }
   else { notifOn = false; saveNotif(); notifMsg = 'Notifications are blocked. Allow them for Lagrange Idle in Android Settings › Apps › Notifications.'; }
@@ -221,7 +226,7 @@ function vBase(rt) {
       for (const f of zf) {
         const n = S.fac[f.id] || 0, q = G.facQuote(f.id, ui.mode), next = MILES.find(m => m > n);
         const prev = [...MILES].reverse().find(m => m <= n) || 0;
-        let out = Object.entries(rt.per[f.id]).map(([k, v]) => `+${fmt(v)} ${RES[k].s}/s`);
+        let out = Object.entries(rt.per[f.id]).map(([k, v]) => `+${fmtD(v)} ${RES[k].s}/s`);
         if (f.pow > 0) out = [`+${fmt(f.pow * G.facMult(f) * rt.md.power)} energy each`, `build: +${pct(G.gridGain(f.pow * G.facMult(f) * rt.md.power * q.n, rt.energy))} all production`];
         else out = [out.join(' · ') + ' each'];
         const oc = rCol(f.pow > 0 ? 'cr' : Object.keys(rt.per[f.id])[0] || 'cr');
@@ -1227,7 +1232,7 @@ function render() {
   const rt = G.rates();
   const show = ['cr','metal','ice','sci','he3','am'].filter(k => k === 'cr' || k === 'sci' || S.life[k] > 0 || (k === 'metal' && S.done.leo) || (k === 'ice' && S.done.leo));
   const betaTag = BETA_ON ? [gameSpeed !== 1 && '×' + gameSpeed, G.free && 'FREE'].filter(Boolean).join(' · ') : '';
-  paint($('#res'), show.map(k => `<div class="r"><small><span style="color:${rCol(k)}">[${k === 'am' ? 'AM' : RES[k].s.toUpperCase()}]</span> <span class="rn2">${RES[k].n.toUpperCase()}</span></small><b>${fmt(S.res[k])}</b><i>+${fmt(rt.r[k])}/s</i></div>`).join(''));
+  paint($('#res'), show.map(k => `<div class="r"><small><span style="color:${rCol(k)}">[${k === 'am' ? 'AM' : RES[k].s.toUpperCase()}]</span> <span class="rn2">${RES[k].n.toUpperCase()}</span></small><b>${fmt(S.res[k])}</b><i>+${fmtD(rt.r[k])}/s</i></div>`).join(''));
   $('#res').classList.toggle('two', show.length <= 2);
   const fly = S.mis ? `<small>Mission</small>${fmtT((S.mis.end - now()) / 1000)}`
     : S.training ? `<small>Skill</small>${fmtT((S.training.end - now()) / 1000)}` : '';
@@ -1530,6 +1535,12 @@ function loop() {
     G.resolve(t); G.checkAch();
   } else G.tick(t);
   signals(t); drain(); render();
+  if (hasNative() && notifActive() && !(BETA_ON && gameSpeed !== 1)) {
+    const misE = prefs.nMis && S.mis ? Math.round(S.mis.end) : 0;
+    const voyE = prefs.nVoy && S.voy ? Math.round(S.voy.end) : 0;
+    const skE = prefs.nSkill && S.training ? Math.round(S.training.end) : 0;
+    if (Math.abs(misE - lastSyncEnds.mis) > 1500 || Math.abs(voyE - lastSyncEnds.voy) > 1500 || Math.abs(skE - lastSyncEnds.skill) > 1500) syncNative();
+  }
   if (t - lastSave > 5000) { save(); lastSave = t; }
   if (t - lastCloud > 60e3 && !document.hidden) { lastCloud = t; Cloud.sync(); }
   if (prefs.facts && t - lastFact > 240e3) { toast(FACTS[Math.floor(Math.random() * FACTS.length)]); lastFact = t; }
