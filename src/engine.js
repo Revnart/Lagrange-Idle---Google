@@ -44,7 +44,7 @@ function baseUpReqMet(u, s) {
 
 function newState(now) {
   return {v:1, res:{...zeroRes(), cr:20}, run:zeroRes(), life:zeroRes(), fac:{}, up:{}, tech:{}, repeat:0,
-    drones:0, rocks:{}, ship:{engine:0}, st:{}, crew:[], recruits:0, done:{}, mis:null, ark:0, voy:null, col:{},
+    drones:0, rocks:{}, ship:{engine:0}, st:{}, crew:[], recruits:0, done:{}, mis:null, ark:0, arkd:[], voy:null, col:{}, colq:{}, colSpec:{},
     skills:{}, skillP:{}, skillU:{}, training:null, doctrine:{}, docSwap:{},
     lp:0, lpFree:0, perks:{}, eras:0, ach:{}, taps:0, payloads:0, signals:0, offCount:0, offSec:0, offCounted:0, eraStart:0, seen:{}, pay:0, last:now, start:now, boost:0, autoAssign:true, autoPrio:'rich', ct:null};
 }
@@ -79,7 +79,10 @@ function createGame(S) {
     const colx = 1 + (groups.tech.colx || 0) + (groups.skill.colx || 0);
     for (const id in S.col) {
       const sys = SYSTEMS.find(s => s.id === id);
-      add('colony', {all: 0.08 * sys.planets.length * S.col[id] * colx});
+      const [cq, sp] = (S.colq && S.colq[id]) || [0, 0];
+      add('colony', {all: 0.08 * sys.planets.length * S.col[id] * colx * (1 + cq)});
+      const spec = SPECS.find(x => x.id === (S.colSpec && S.colSpec[id]));
+      if (spec) add('colony', spec.eff(sys), S.col[id] * colx * (1 + sp));
     }
     add('meta', {all: 0.01}, Object.keys(S.ach).length);
     add('colony', {all: 0.04}, Object.keys(S.done).length);
@@ -418,25 +421,53 @@ function createGame(S) {
 
   /* ---------- interstellar ---------- */
   G.arkReady = () => S.ark >= ARK.length;
-  G.buildArk = () => {
+  G.arkOpt = i => ARK[i].opts.find(o => o.id === (S.arkd || [])[i]) || ARK[i].opts[0];
+  /* Combined effect of the built stages; unbuilt stages count as default mass without bonuses */
+  G.arkStats = () => {
+    const x = {m:0, cq:0, sp:0, exc:1, fuel:1, ice:1, t:1};
+    ARK.forEach((a, i) => {
+      if (i >= S.ark) { x.m += a.opts[0].m; return; }
+      const o = G.arkOpt(i);
+      x.m += o.m; x.cq += o.cq || 0; x.sp += o.sp || 0;
+      for (const k of ['exc', 'fuel', 'ice', 't']) x[k] *= o[k] || 1;
+    });
+    return x;
+  };
+  G.buildArk = optId => {
     const a = ARK[S.ark];
     if (!a || !S.done.helio || (a.tech && !has(a.tech)) || !G.can(a.cost)) return false;
-    pay(a.cost); S.ark++; emit('big', G.arkReady() ? 'The Ark is complete. The stars are open.' : `${a.n} complete`); return true;
+    const o = a.opts.find(o => o.id === optId) || a.opts[0];
+    pay(a.cost); (S.arkd = S.arkd || [])[S.ark] = o.id; S.ark++;
+    emit('big', G.arkReady() ? 'The Ark is complete. The stars are open.' : `${a.n} complete`); return true;
+  };
+  G.refitCost = i => scaled(ARK[i].cost, 0.25);
+  G.refit = (i, optId) => {
+    const a = ARK[i];
+    if (!a || i >= S.ark || S.voy || G.arkOpt(i).id === optId || !a.opts.some(o => o.id === optId) || !G.can(G.refitCost(i))) return false;
+    pay(G.refitCost(i)); (S.arkd = S.arkd || [])[i] = optId;
+    emit('good', `${a.n} refitted`); return true;
   };
   G.voyageInfo = sys => {
-    const md = G.mods(), c = ENGINES[S.ship.engine].speed || 0;
+    const md = G.mods(), ark = G.arkStats(), c = ENGINES[S.ship.engine].speed || 0;
     const years = c ? sys.ly / c : Infinity;
-    const sec = years * 8 / md.voyage;
+    const sec = years * VOY_SEC_PER_YEAR * (ark.m / 100) * ark.t / md.voyage;
     const lv = S.col[sys.id] || 0;
-    const k = (1 + Math.min(sys.ly, 60) / 12) * Math.pow(6, lv);
-    const cost = {cr: 1e12 * k, metal: 6e8 * k, ice: 3e8 * k, he3: 4e3 * k};
-    if (lv >= 2) cost.am = 30 * k;
+    const k = (1 + Math.min(sys.ly, 60) / 12) * Math.pow(6, lv) * ark.exc;
+    const cost = {cr: 1e12 * k, metal: 6e8 * k, ice: 3e8 * k * ark.ice, he3: 4e3 * k * ark.fuel};
+    if (lv >= 2) cost.am = 30 * k * ark.fuel;
     return {sec, years, cost, lv};
   };
   G.depart = (id, now) => {
     const sys = SYSTEMS.find(s => s.id === id), v = G.voyageInfo(sys);
     if (!G.arkReady() || S.voy || S.ship.engine < 5 || v.lv >= 5 || (sys.ly > 1000 && S.ship.engine < 6) || !G.can(v.cost)) return false;
     pay(v.cost); S.voy = {id, start: now, end: now + v.sec * 1000}; return true;
+  };
+  /* First choice is free; changing it later costs credits */
+  G.specCost = id => (S.colSpec || {})[id] ? {cr: 2.5e11 * Math.pow(6, (S.col[id] || 1) - 1)} : {};
+  G.setSpec = (id, specId) => {
+    const sys = SYSTEMS.find(s => s.id === id), spec = SPECS.find(x => x.id === specId);
+    if (!sys || !spec || !S.col[id] || (spec.can && !spec.can(sys)) || (S.colSpec || {})[id] === specId || !G.can(G.specCost(id))) return false;
+    pay(G.specCost(id)); (S.colSpec = S.colSpec || {})[id] = specId; return true;
   };
 
   /* ---------- prestige ---------- */
@@ -446,7 +477,7 @@ function createGame(S) {
     if (!G.canEra()) return false;
     const g = G.lpGain(), old = {...S};
     const fresh = newState(now);
-    for (const k of ['life','col','perks','skills','skillP','skillU','training','doctrine','ach','taps','payloads','signals','offCount','offSec','offCounted','start','seen','ct']) fresh[k] = old[k];
+    for (const k of ['life','col','colq','colSpec','perks','skills','skillP','skillU','training','doctrine','ach','taps','payloads','signals','offCount','offSec','offCounted','start','seen','ct']) fresh[k] = old[k];
     fresh.lp = old.lp + g; fresh.lpFree = old.lpFree + g; fresh.eras = old.eras + 1; fresh.eraStart = now; fresh.voy = null;
     if (old.perks.vet) { fresh.crew = old.crew; fresh.recruits = old.recruits; }
     if (old.perks.mind) {
@@ -501,6 +532,8 @@ function createGame(S) {
       const sys = SYSTEMS.find(s => s.id === S.voy.id);
       const dur = Math.max(1000, S.voy.end - S.voy.start), rStart = S.voy.end;
       S.col[sys.id] = (S.col[sys.id] || 0) + 1;
+      const ark = G.arkStats(), old = (S.colq = S.colq || {})[sys.id] || [0, 0];
+      S.colq[sys.id] = [Math.max(old[0], ark.cq), Math.max(old[1], ark.sp)];
       S.voy = {id: sys.id, start: rStart, end: rStart + dur, ret: true};
       emit('colony', sys.id);
     }

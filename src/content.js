@@ -234,12 +234,41 @@ const RARITY = [{n:'Specialist',p:.04,w:60,c:'#8b929c'},{n:'Veteran',p:.08,w:28,
 const FIRST = ['Ada','Mei','Tomasz','Amara','Diego','Yuki','Priya','Lars','Zofia','Kofi','Elena','Ravi','Noor','Mateo','Ingrid','Chidi','Sakura','Jonas','Leila','Pavel','Aiyana','Marek','Hana','Omar'];
 const LAST = ['Okafor','Tanaka','Nowak','Reyes','Lindqvist','Iyer','Haddad','Kowalska','Mensah','Petrov','Silva','Novak','Kim','Moreau','Begay','Zielińska','Schmidt','Rossi','Nguyen','Alvarez'];
 
+/* The Ark is built in five stages; each stage has variants. The first variant is the default.
+   m = mass (a design of 100 flies at the base time), cq = colony output, sp = specialisation strength,
+   exc = expedition cost, fuel = helium-3 and antimatter cost, ice = ice cost, t = flight time (all multipliers except cq, sp). */
 const ARK = [
-  {n:'Spine truss',d:'A kilometre of carbon lattice.',cost:{cr:3e11,metal:5e8}},
-  {n:'Spin habitat',d:'Rotating ring, one comfortable g.',cost:{cr:8e11,metal:1.2e9,ice:5e8}},
-  {n:'Dust shield',d:'At 0.1c a grain of dust hits like a grenade.',cost:{cr:1.5e12,metal:3e9,ice:1e9}},
-  {n:'Cryo bay',d:'Ten thousand sleepers.',cost:{cr:3e12,ice:2e9,sci:4e8},tech:'l5'},
-  {n:'Fusion core',d:'The heart of the Ark.',cost:{cr:6e12,metal:5e9,he3:2e4}}
+  {n:'Spine truss',d:'A kilometre of carbon lattice.',cost:{cr:3e11,metal:5e8},opts:[
+    {id:'lattice',n:'Carbon lattice',m:10},
+    {id:'braced',n:'Braced spine',m:20,exc:0.85}]},
+  {n:'Spin habitat',d:'Rotating ring, one comfortable g.',cost:{cr:8e11,metal:1.2e9,ice:5e8},opts:[
+    {id:'crew',n:'Crew ring',m:20,cq:0.10},
+    {id:'farm',n:'Farm ring',m:28,ice:0.5},
+    {id:'compact',n:'Compact ring',m:10}]},
+  {n:'Dust shield',d:'At 0.1c a grain of dust hits like a grenade.',cost:{cr:1.5e12,metal:3e9,ice:1e9},opts:[
+    {id:'standard',n:'Standard shield',m:20},
+    {id:'thick',n:'Thick ice shield',m:35,cq:0.20}]},
+  {n:'Payload bay',d:'What the Ark carries to another sun.',cost:{cr:3e12,ice:2e9,sci:4e8},tech:'l5',opts:[
+    {id:'cryo',n:'Cryo sleepers',m:30,cq:0.25},
+    {id:'factory',n:'Factory hold',m:35,exc:0.75},
+    {id:'science',n:'Science deck',m:25,sp:0.50}]},
+  {n:'Fusion core',d:'The heart of the Ark.',cost:{cr:6e12,metal:5e9,he3:2e4},opts:[
+    {id:'balanced',n:'Balanced drive',m:20},
+    {id:'thrust',n:'High thrust',m:20,t:0.75,fuel:1.5},
+    {id:'saver',n:'Fuel saver',m:20,fuel:0.5}]}
+];
+
+/* Seconds of real time per year of one-way flight */
+const VOY_SEC_PER_YEAR = 30;
+
+/* Colony specialisations, computed per colony level from the real planets of the system */
+const earthMasses = s => s.planets.reduce((a, p) => a + (p.m || 1), 0);
+const SPECS = [
+  {id:'mine',n:'Mining',why:'scales with total planet mass',eff:s => { const v = 0.10 + 0.05 * Math.log10(1 + earthMasses(s)); return {metal:v, ice:v}; }},
+  {id:'sci',n:'Research',why:'scales with the number of planets',eff:s => ({sci:0.06 * s.planets.length})},
+  {id:'trade',n:'Trade hub',why:'scales with the number of planets',eff:s => ({cr:0.05 * s.planets.length})},
+  {id:'gas',n:'Gas harvest',why:'needs a giant planet',can:s => s.planets.some(p => p.m >= 14),eff:() => ({he3:0.25, am:0.15})},
+  {id:'yard',n:'Shipyard',why:'faster Ark, best close to Sol',eff:s => ({voyage:s.ly <= 10 ? 0.06 : s.ly <= 20 ? 0.04 : 0.02})}
 ];
 
 /* Legacy perks, bought with Legacy points; they survive every reset.
