@@ -646,7 +646,7 @@ function vHQ(rt, tab = 'hq') {
   } else {
     h += notifCard() + optionCards() + themeCard() + (BETA_ON ? betaCard() : '') + cloudCard();
     h += `<div class="card"><div class="t">Auto-save ${saveFailed ? '⚠' : '✓'}</div><div class="d">${saveFailed ? 'This device is blocking storage, so progress is not being kept.' : 'Saved on this device every 5 seconds and when you leave the app. Last save ' + (savedAt ? fmtT((now() - savedAt) / 1000) + ' ago.' : 'not yet.')}</div></div>`;
-    h += `<div class="card"><div class="row"><div class="grow"><div class="t">Version ${esc(APP_VERSION)}</div><div class="d">${esc(CHANGELOG[0].title)}</div></div>${btn('changelog', true, 'What’s new')}</div></div>`;
+    h += versionCard();
     h += saveCard();
     h += `<div class="card">${wide('wipe', false, ui.confirm === 'wipe' ? 'Tap again to erase everything' : 'Erase save and restart')}</div>`;
     h += '<div class="card"><div class="t">Data sources</div><div class="d">Stars: HYG Database v4.1 (CC BY-SA 4.0). Exoplanets: Open Exoplanet Catalogue (MIT); Barnard’s Star planets from Basant et al. 2025. Flight times, costs and crew are simplified for play. Independent fan project, not affiliated with or endorsed by NASA.</div></div>';
@@ -837,10 +837,88 @@ function cloudCard() {
   if (!Cloud.available) h += '<div class="d">Available in the Android app.</div>';
   else if (Cloud.pending) h += `<div class="d">On the Google page, enter this code and allow access:</div><div class="code">${esc(Cloud.pending.code)}</div>${wide('gopen', true, 'Copy code and open Google')}${wide('gcancel', false, 'Cancel')}`;
   else if (Cloud.signedIn) h += `<div class="d">Signed in${Cloud.email ? ' as ' + esc(Cloud.email) : ''}. Syncs every minute and when you leave.${Cloud.at ? ' Last sync ' + fmtT((now() - Cloud.at) / 1000) + ' ago.' : ''}</div>${wide('gsync', true, 'Sync now')}${wide('gout', false, 'Sign out')}`;
+  else if (Cloud.nativeAuth) h += '<div class="d">Sign in with your Google account to back up and restore your save automatically.</div>' + wide('gin', true, 'Sign in with Google');
   else if (Cloud.configured) h += '<div class="d">Keep your progress if you lose or change your phone.</div>' + wide('gin', true, 'Sign in with Google');
   else h += '<div class="d">One-time setup: create an OAuth client in Google Cloud (steps in the README), then paste its two values here.</div><input id="gid" placeholder="Client ID" autocomplete="off" spellcheck="false"><input id="gsecret" placeholder="Client secret" autocomplete="off" spellcheck="false">' + wide('gconf', true, 'Save keys');
   if (Cloud.st.status) h += `<div class="d" style="color:var(--gold);margin-top:6px">${esc(Cloud.st.status)}</div>`;
   return h + '</div>';
+}
+/* ---------- app updates (GitHub Releases) ---------- */
+const UPDATE_KEY = 'lagrange.update.v1';
+let upd = {at:0, latest:'', url:'', notes:'', seen:'', msg:'', busy:false};
+try { Object.assign(upd, JSON.parse(localStorage.getItem(UPDATE_KEY)) || {}, {busy:false}); } catch (e) {}
+const saveUpd = () => { try { localStorage.setItem(UPDATE_KEY, JSON.stringify({at:upd.at, latest:upd.latest, url:upd.url, notes:upd.notes, seen:upd.seen})); } catch (e) {} };
+function cmpVer(a, b) {
+  const pa = String(a || '').replace(/^v/i, '').split('.').map(x => parseInt(x, 10) || 0);
+  const pb = String(b || '').replace(/^v/i, '').split('.').map(x => parseInt(x, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d) return d;
+  }
+  return 0;
+}
+const hasUpdate = () => !!(upd.latest && upd.url && cmpVer(upd.latest, APP_VERSION) > 0);
+const updLinkHTML = (label) => (typeof Native !== 'undefined' && Native.openRelease)
+  ? `<button class="buy wide ok" data-a="updget"><strong>${esc(label)}</strong></button>`
+  : `<a class="buy wide ok" style="display:block;text-align:center;text-decoration:none" href="${esc(upd.url)}" target="_blank" rel="noopener"><strong>${esc(label)}</strong></a>`;
+function versionCard() {
+  const avail = hasUpdate();
+  const status = upd.busy ? 'Checking for updates…'
+    : avail ? `New version available: v${esc(upd.latest)}`
+    : upd.msg ? esc(upd.msg)
+    : upd.at ? `Last checked ${fmtT((now() - upd.at) / 1000)} ago` : '';
+  return `<div class="card"${avail ? ' style="border-color:var(--ok)"' : ''}><div class="row"><div class="grow"><div class="t">Version ${esc(APP_VERSION)}</div><div class="d">${esc(CHANGELOG[0].title)}</div>${status ? `<div class="d" style="color:${avail ? 'var(--ok)' : 'var(--mute)'};margin-top:4px">${status}</div>` : ''}</div>${btn('changelog', true, 'What’s new')}</div>` +
+    (avail ? updLinkHTML('Download v' + upd.latest) : '') +
+    wide('updchk', !upd.busy, upd.busy ? 'Checking…' : 'Check for updates') + '</div>';
+}
+function showUpdateModal() {
+  if (!hasUpdate()) return;
+  const note = upd.notes ? `<p class="d" style="white-space:pre-line;max-height:140px;overflow:auto">${esc(upd.notes.slice(0, 600))}</p>` : '';
+  modal(`<h3>Update available: v${esc(upd.latest)}</h3><p>You have v${esc(APP_VERSION)}. Install the new APK over the existing app to keep your save.</p>${note}${updLinkHTML('Download v' + upd.latest)}`);
+}
+async function checkAppUpdate(manual = false) {
+  if (upd.busy) return;
+  if (!manual && upd.at && now() - upd.at < 12 * 3600e3) return;
+  upd.busy = true; upd.msg = ''; if (manual) render();
+  try {
+    let status = 0, body = '';
+    if (typeof Native !== 'undefined' && Native.githubRelease) {
+      const r = await Cloud.fetchRelease();
+      status = r.status; body = r.body;
+    } else {
+      const r = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`, {headers:{Accept:'application/vnd.github+json'}});
+      status = r.status; body = await r.text();
+    }
+    upd.at = now();
+    if (status === 404) {
+      upd.msg = 'No release published yet';
+      if (manual) toast(upd.msg);
+    } else if (status >= 200 && status < 300) {
+      const d = JSON.parse(body);
+      const tag = String(d.tag_name || '').replace(/^v/i, '');
+      const apk = Array.isArray(d.assets) ? d.assets.find(a => /\.apk$/i.test(a.name || '') && a.browser_download_url) : null;
+      upd.latest = tag;
+      upd.url = (apk && apk.browser_download_url) || d.html_url || `https://github.com/${GITHUB_REPO}/releases`;
+      upd.notes = String(d.body || '').trim();
+      if (cmpVer(tag, APP_VERSION) > 0) {
+        upd.msg = `New version available: v${tag}`;
+        if (manual || upd.seen !== tag) { upd.seen = tag; showUpdateModal(); }
+      } else {
+        upd.msg = `Up to date (v${APP_VERSION})`;
+        if (manual) toast(upd.msg);
+      }
+    } else {
+      upd.msg = `Update check failed (${status || 'offline'})`;
+      if (manual) toast(upd.msg);
+    }
+    saveUpd();
+  } catch (e) {
+    upd.msg = 'Could not check for updates';
+    if (manual) toast(upd.msg);
+  } finally {
+    upd.busy = false;
+    render();
+  }
 }
 function showConflict() {
   const k = Cloud.st.conflict; if (!k) return;
@@ -1396,6 +1474,8 @@ const ACTIONS = {
   free:() => { toggleFree(); },
   preset:(v, c) => { if (!BETA_ON) return; if (c === 'p:' + v) loadPreset(v); else return 'p:' + v; },
   changelog:() => { showChangelog(); },
+  updchk:() => { checkAppUpdate(true); },
+  updget:() => { if (upd.url && typeof Native !== 'undefined' && Native.openRelease) Native.openRelease(upd.url); },
   clhist:() => { const p = $('#modal .cl-prev'), b = $('#modal .cl-toggle'); if (!p || !b) return; const open = p.classList.toggle('open'); b.classList.toggle('open', open); b.textContent = open ? 'Hide previous versions' : `Previous versions (${b.getAttribute('data-n')})`; },
   close:() => { if (modalQ.length && !Cloud.st.conflict) openModal(modalQ.shift()); else $('#modal').style.display = 'none'; },
   pinfo:() => { panelInfo = !panelInfo; try { localStorage.setItem(INFO_KEY, panelInfo ? '1' : '0'); } catch (e) {} },
@@ -1554,4 +1634,5 @@ initSwipe();
 welcomeBack(G.offline(now()));
 if (fresh) modal('<h3>LAGRANGE IDLE</h3><p>You run a young space agency. Start with one ground station. Finish with people living around other stars.</p><p>Tap <b>LAUNCH</b> to earn credits. Every 60 seconds it carries a heavy payload. Build facilities that earn while you are away, and follow the <b style="color:var(--acc)">NEXT</b> line at the top.</p>');
 drain(); checkUpdate(); scheduleNotifs(); render();
+setTimeout(() => checkAppUpdate(false), 3000);
 setInterval(loop, 250);

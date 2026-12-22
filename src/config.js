@@ -11,6 +11,7 @@ const CONTRACTS_ON = true;
 /* Current version & release notes shown once after an update.
    Bump APP_VERSION and prepend a new entry in CHANGELOG for each release. */
 const APP_VERSION = '1.13.0';
+const GITHUB_REPO = 'Revnart/Lagrange-Idle---Google';
 const CHANGELOG = [
   {v:'1.13.0', title:'More Legacy perks and secret awards', items:[
     '15 new Legacy perks, grouped by what they do. Every perk shows its level and maximum.',

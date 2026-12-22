@@ -8,10 +8,19 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.app.PendingIntent;
+import android.content.IntentSender;
 import android.net.Uri;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebViewClient;
+import com.google.android.gms.auth.api.identity.AuthorizationRequest;
+import com.google.android.gms.auth.api.identity.AuthorizationResult;
+import com.google.android.gms.auth.api.identity.Identity;
+import com.google.android.gms.common.api.Scope;
+import com.google.android.gms.tasks.OnFailureListener;
+import com.google.android.gms.tasks.OnSuccessListener;
 import java.io.ByteArrayOutputStream;
+import java.util.Arrays;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -92,7 +101,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    private static final int REQ_SAVE = 21, REQ_OPEN = 22;
+    private static final int REQ_SAVE = 21, REQ_OPEN = 22, REQ_GOOGLE_AUTH = 23;
 
     private static byte[] readAll(InputStream in) throws IOException {
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
@@ -109,9 +118,35 @@ public class MainActivity extends Activity {
         return new File(getCacheDir(), "pending-save.json");
     }
 
+    private void emitGoogleAuth(final String token, final String err) {
+        final String js = "window.nativeGoogleAuth && nativeGoogleAuth("
+                + JSONObject.quote(token == null ? "" : token) + ","
+                + JSONObject.quote(err == null ? "" : err) + ")";
+        web.post(new Runnable() {
+            @Override
+            public void run() {
+                web.evaluateJavascript(js, null);
+            }
+        });
+    }
+
     @Override
     protected void onActivityResult(int req, int result, Intent data) {
         super.onActivityResult(req, result, data);
+        if (req == REQ_GOOGLE_AUTH) {
+            if (result != RESULT_OK || data == null) {
+                emitGoogleAuth("", "cancelled");
+                return;
+            }
+            try {
+                AuthorizationResult ar = Identity.getAuthorizationClient(this).getAuthorizationResultFromIntent(data);
+                String tok = ar.getAccessToken();
+                emitGoogleAuth(tok, tok == null || tok.isEmpty() ? "empty_token" : "");
+            } catch (Exception e) {
+                emitGoogleAuth("", e.getMessage() == null ? "auth_failed" : e.getMessage());
+            }
+            return;
+        }
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
         if (req == REQ_SAVE) {
@@ -137,6 +172,16 @@ public class MainActivity extends Activity {
         return "https".equals(u.getScheme()) && h != null
                 && (h.equals("google.com") || h.endsWith(".google.com") || h.endsWith(".googleapis.com"));
     }
+
+    private static boolean githubReleaseUrl(String url) {
+        Uri u = Uri.parse(url);
+        String h = u.getHost(), p = u.getPath();
+        return "https".equals(u.getScheme()) && "github.com".equals(h)
+                && p != null && p.startsWith("/Revnart/Lagrange-Idle---Google/releases");
+    }
+
+    private static final String GITHUB_LATEST_API =
+            "https://api.github.com/repos/Revnart/Lagrange-Idle---Google/releases/latest";
 
     /** What the game needs from Android for cloud save. Restricted to Google hosts. */
     private class Bridge {
@@ -217,6 +262,101 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void cancel(String key) {
             AlarmReceiver.cancel(MainActivity.this, key);
+        }
+
+        /** Native Google account picker / Drive appDataFolder authorization (no client secret). */
+        @JavascriptInterface
+        public void googleAuth(final boolean interactive) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        AuthorizationRequest req = AuthorizationRequest.builder()
+                                .setRequestedScopes(Arrays.asList(
+                                        new Scope("email"),
+                                        new Scope("https://www.googleapis.com/auth/drive.appdata")
+                                ))
+                                .build();
+                        Identity.getAuthorizationClient(MainActivity.this)
+                                .authorize(req)
+                                .addOnSuccessListener(new OnSuccessListener<AuthorizationResult>() {
+                                    @Override
+                                    public void onSuccess(AuthorizationResult result) {
+                                        if (result.hasResolution()) {
+                                            if (!interactive) {
+                                                emitGoogleAuth("", "needs_interactive");
+                                                return;
+                                            }
+                                            PendingIntent pi = result.getPendingIntent();
+                                            if (pi == null) {
+                                                emitGoogleAuth("", "no_resolution_intent");
+                                                return;
+                                            }
+                                            try {
+                                                startIntentSenderForResult(pi.getIntentSender(), REQ_GOOGLE_AUTH, null, 0, 0, 0);
+                                            } catch (IntentSender.SendIntentException e) {
+                                                emitGoogleAuth("", e.getMessage() == null ? "intent_failed" : e.getMessage());
+                                            }
+                                        } else {
+                                            String tok = result.getAccessToken();
+                                            emitGoogleAuth(tok, tok == null || tok.isEmpty() ? "empty_token" : "");
+                                        }
+                                    }
+                                })
+                                .addOnFailureListener(new OnFailureListener() {
+                                    @Override
+                                    public void onFailure(Exception e) {
+                                        emitGoogleAuth("", e.getMessage() == null ? "auth_failed" : e.getMessage());
+                                    }
+                                });
+                    } catch (Exception e) {
+                        emitGoogleAuth("", e.getMessage() == null ? "auth_failed" : e.getMessage());
+                    }
+                }
+            });
+        }
+
+        /** Fetches the fixed GitHub latest release metadata for in-app update notifications. */
+        @JavascriptInterface
+        public void githubRelease(final int id) {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    int status = 0;
+                    String out = "";
+                    try {
+                        HttpURLConnection c = (HttpURLConnection) new URL(GITHUB_LATEST_API).openConnection();
+                        c.setConnectTimeout(10000);
+                        c.setReadTimeout(12000);
+                        c.setRequestMethod("GET");
+                        c.setRequestProperty("Accept", "application/vnd.github+json");
+                        c.setRequestProperty("User-Agent", "LagrangeIdle");
+                        status = c.getResponseCode();
+                        InputStream in = status < 400 ? c.getInputStream() : c.getErrorStream();
+                        if (in != null) {
+                            ByteArrayOutputStream buf = new ByteArrayOutputStream();
+                            byte[] chunk = new byte[8192];
+                            for (int n; (n = in.read(chunk)) > 0; ) buf.write(chunk, 0, n);
+                            in.close();
+                            out = buf.toString("UTF-8");
+                        }
+                    } catch (Exception e) {
+                        status = 0;
+                    }
+                    final String js = "window.nativeHttp(" + id + "," + status + "," + JSONObject.quote(out) + ")";
+                    web.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            web.evaluateJavascript(js, null);
+                        }
+                    });
+                }
+            }).start();
+        }
+
+        @JavascriptInterface
+        public void openRelease(String url) {
+            if (githubReleaseUrl(url)) startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
         }
 
         @JavascriptInterface

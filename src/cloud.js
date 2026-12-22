@@ -15,12 +15,35 @@ const Cloud = (() => {
   let hooks = {read:() => null, write:() => {}, changed:() => {}};
 
   const native = () => window.Native;
+  const hasNativeAuth = () => !!(native() && native().googleAuth);
   const creds = () => ({id: GOOGLE_CLIENT.id || c.id, secret: GOOGLE_CLIENT.secret || c.secret});
+  let authWait = null;
   window.nativeHttp = (id, status, body) => { const f = waiting[id]; delete waiting[id]; if (f) f({status, body}); };
+  window.nativeGoogleAuth = (tok, err) => {
+    const w = authWait; authWait = null;
+    if (!w) return;
+    if (tok) w.res(tok);
+    else w.rej(new Error(err || 'cancelled'));
+  };
+  function nativeToken(interactive) {
+    return new Promise((res, rej) => {
+      if (authWait) return rej(new Error('Sign-in already in progress'));
+      authWait = {res, rej};
+      try { native().googleAuth(!!interactive); } catch (e) { authWait = null; rej(e); }
+    });
+  }
   function http(method, url, headers, body) {
     return new Promise((res, rej) => {
       const id = ++seq; waiting[id] = r => r.status ? res(r) : rej(new Error('No connection'));
       native().http(id, method, url, JSON.stringify(headers || {}), body || '');
+    });
+  }
+  function fetchRelease() {
+    if (!native() || !native().githubRelease) return Promise.reject(new Error('unavailable'));
+    return new Promise((res, rej) => {
+      const id = ++seq;
+      waiting[id] = r => r.status ? res(r) : rej(new Error('No connection'));
+      try { native().githubRelease(id); } catch (e) { delete waiting[id]; rej(e); }
     });
   }
   const form = o => Object.entries(o).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
@@ -35,6 +58,16 @@ const Cloud = (() => {
   }
   async function token() {
     if (access && Date.now() < expires) return access;
+    if (c.native && hasNativeAuth()) {
+      try {
+        const tok = await nativeToken(false);
+        access = tok; expires = Date.now() + 50 * 60 * 1000;
+        return access;
+      } catch (e) {
+        if (e.message === 'needs_interactive') throw new Error('Sign in with Google again to sync.');
+        throw new Error('Google sign-in failed: ' + e.message);
+      }
+    }
     const k = creds();
     const r = await post('https://oauth2.googleapis.com/token', {client_id:k.id, client_secret:k.secret, refresh_token:c.refresh, grant_type:'refresh_token'});
     if (r.status !== 200) {
@@ -59,7 +92,7 @@ const Cloud = (() => {
 
   /* Compare with the cloud; never overwrite another device's progress without asking. */
   async function sync() {
-    if (busy || st.conflict || !c.refresh || !native()) return;
+    if (busy || st.conflict || !(c.native || c.refresh) || !native()) return;
     busy = true;
     try {
       const file = await find();
@@ -105,6 +138,24 @@ const Cloud = (() => {
   }
   async function signIn() {
     if (!native()) return set('Cloud save works in the Android app only');
+    if (hasNativeAuth()) {
+      try {
+        set('Opening Google sign-in…');
+        const tok = await nativeToken(true);
+        access = tok; expires = Date.now() + 50 * 60 * 1000;
+        c.native = true; delete c.seen; keep();
+        try {
+          const info = JSON.parse(await api('GET', 'https://www.googleapis.com/oauth2/v3/userinfo'));
+          if (info && info.email) { c.email = info.email; keep(); }
+        } catch (e) {}
+        set('Signed in');
+        return sync();
+      } catch (e) {
+        if (e.message === 'cancelled') return set('');
+        const msg = String(e.message || 'Sign-in failed');
+        return set(/10:|DEVELOPER_ERROR/i.test(msg) ? 'Google OAuth client not configured yet (add package + SHA-1 in Google Cloud Console).' : msg);
+      }
+    }
     try {
       set('Contacting Google…');
       const r = await post('https://oauth2.googleapis.com/device/code', {client_id:creds().id, scope:'email https://www.googleapis.com/auth/drive.appdata'});
@@ -115,17 +166,18 @@ const Cloud = (() => {
     } catch (e) { set(e.message); }
   }
   return {
-    st, sync, signIn, resolve, poll,
+    st, sync, signIn, resolve, poll, fetchRelease,
     init:h => { hooks = h; },
     forget() { delete c.seen; keep(); },   // local progress was replaced: ask before overwriting Drive
     get pending() { return pending; }, get email() { return c.email; }, get at() { return c.at; },
     get available() { return !!native(); },
-    get configured() { return !!(creds().id && creds().secret); },
-    get signedIn() { return !!c.refresh; },
+    get nativeAuth() { return hasNativeAuth(); },
+    get configured() { return hasNativeAuth() || !!(creds().id && creds().secret); },
+    get signedIn() { return !!(c.native || c.refresh); },
     openPage() { if (pending) { native().copy(pending.code); native().open(pending.url); } },
     configure(id, secret) { c.id = id; c.secret = secret; keep(); set(''); },
     cancel() { pending = null; clearTimeout(timer); set(''); },
-    signOut() { const t = c.refresh; c = {id:c.id, secret:c.secret}; access = null; st.conflict = null; keep(); set('Signed out');
+    signOut() { const t = access || c.refresh; c = {id:c.id, secret:c.secret}; access = null; st.conflict = null; keep(); set('Signed out');
       if (t && native()) post('https://oauth2.googleapis.com/revoke', {token:t}).catch(() => {}); }
   };
 })();

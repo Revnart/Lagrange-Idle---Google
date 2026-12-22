@@ -3,19 +3,47 @@ on:
   workflow_dispatch: {}
   push:
     branches: [main]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install Android build tools
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Print release keystore SHA-1 (for Google Cloud OAuth)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y aapt apksigner zipalign dalvik-exchange android-sdk-platform-23 python3
-      - name: Build and sign APK
-        run: sh tools/build_apk.sh
-      - name: Upload APK
+          keytool -list -v -keystore android/release.keystore -storepass starfarer -alias starfarer | grep -E 'SHA1:|SHA256:' || true
+      - name: Build web bundle
+        run: python3 tools/build_web.py
+      - name: Build signed APK with Gradle
+        run: |
+          gradle -p android :app:assembleRelease --no-daemon
+          cp android/app/build/outputs/apk/release/app-release.apk dist/LagrangeIdle.apk
+      - name: Read app version
+        id: ver
+        run: |
+          VER=$(python3 -c "import re; print(re.search(r\"APP_VERSION\\s*=\\s*'([^']+)'\", open('src/config.js').read()).group(1))")
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          cp dist/LagrangeIdle.apk "dist/LagrangeIdle-v${VER}.apk"
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: LagrangeIdle-apk
-          path: dist/*.apk
+          path: dist/LagrangeIdle-v${{ steps.ver.outputs.version }}.apk
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: Lagrange Idle v${{ steps.ver.outputs.version }}
+          generate_release_notes: true
+          make_latest: 'true'
+          files: dist/LagrangeIdle-v${{ steps.ver.outputs.version }}.apk

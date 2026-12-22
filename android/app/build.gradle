@@ -1,0 +1,60 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.starfarer.idle'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.starfarer.idle'
+        minSdk 24
+        targetSdk 34
+        versionCode 17
+        versionName '1.13.0'
+    }
+
+    sourceSets {
+        main {
+            manifest.srcFile '../AndroidManifest.xml'
+            java.srcDirs = ['../src']
+            res.srcDirs = ['../res']
+        }
+    }
+
+    signingConfigs {
+        release {
+            storeFile file('../release.keystore')
+            storePassword System.getenv('KEYSTORE_PASSWORD') ?: 'starfarer'
+            keyAlias System.getenv('KEY_ALIAS') ?: 'starfarer'
+            keyPassword System.getenv('KEY_PASSWORD') ?: 'starfarer'
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false
+            shrinkResources false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+
+def generatedAssetsDir = layout.buildDirectory.dir('generated/assets')
+def copyWebAsset = tasks.register('copyWebAsset', Copy) {
+    from('../../dist/index.html')
+    into(generatedAssetsDir)
+}
+android.sourceSets.main.assets.srcDirs += generatedAssetsDir
+tasks.named('preBuild').configure {
+    dependsOn(copyWebAsset)
+}
+
+dependencies {
+    implementation 'com.google.android.gms:play-services-auth:21.2.0'
+}
