@@ -45,7 +45,7 @@ function baseUpReqMet(u, s) {
 function newState(now) {
   return {v:1, res:{...zeroRes(), cr:20}, run:zeroRes(), life:zeroRes(), fac:{}, up:{}, tech:{}, repeat:0,
     drones:0, rocks:{}, ship:{engine:0}, st:{}, crew:[], recruits:0, done:{}, mis:null, ark:0, arkd:[], voy:null, col:{}, colq:{}, colSpec:{}, links:{},
-    skills:{}, skillP:{}, skillU:{}, training:null, doctrine:{}, docSwap:{},
+    skills:{}, skillP:{}, skillU:{}, training:null, skillQ:[], doctrine:{}, docSwap:{},
     lp:0, lpFree:0, perks:{}, eras:0, ach:{}, taps:0, payloads:0, signals:0, offCount:0, offSec:0, offCounted:0, eraStart:0, seen:{}, pay:0, last:now, start:now, boost:0, autoAssign:true, autoPrio:'rich', ct:null};
 }
 const AUTO_PRIOS = ['rich', 'even', 'metal', 'ice', 'sci', 'cr', 'he3'];
@@ -260,15 +260,76 @@ function createGame(S) {
     S.training = null;
     return true;
   };
+  /* Start (or resume) a rank at a given moment; queued ranks start when the previous one ended */
+  const beginSkill = (id, at) => {
+    const dur = G.skillTime(id);
+    const frac = Math.max(0, Math.min(0.9999, (S.skillP && S.skillP[id]) || 0));
+    S.training = {id, start: at - frac * dur * 1000, end: at + (1 - frac) * dur * 1000};
+  };
   G.startSkill = (id, now = S.last) => {
     if (S.training && now >= S.training.end) G.resolve(now);
     const s = SKILL[id];
     if (!s || G.skillState(id) !== 'ok') return false;
     if (S.training) G.pauseSkill(now);
-    const dur = G.skillTime(id);
-    const frac = Math.max(0, Math.min(0.9999, (S.skillP && S.skillP[id]) || 0));
-    S.training = {id, start: now - frac * dur * 1000, end: now + (1 - frac) * dur * 1000};
+    beginSkill(id, now);
+    const q = (S.skillQ || []).indexOf(id);
+    if (q >= 0) S.skillQ.splice(q, 1);
     return true;
+  };
+
+  /* ---------- skill queue: slots come from a technology, a skill and a Legacy perk ---------- */
+  G.queueSlots = () => (has(QUEUE_TECH) ? 1 : 0) + (G.skillLv(QUEUE_SKILL[0]) >= QUEUE_SKILL[1] ? 1 : 0) + (S.perks.syllabus || 0);
+  /* Rank a skill will have once the current training and everything queued has finished */
+  G.projectedLv = id => G.skillLv(id) + (S.training && S.training.id === id ? 1 : 0) + (S.skillQ || []).filter(x => x === id).length;
+  G.queueState = id => {
+    const s = SKILL[id];
+    if (!s || G.queueSlots() < 1) return 'none';
+    if (G.projectedLv(id) >= s.max) return 'max';
+    if (!G.skillUnlocked(s)) return 'lp';
+    if (!s.req.every(([r, lv]) => G.projectedLv(r) >= lv)) return 'req';
+    return (S.skillQ || []).length >= G.queueSlots() ? 'full' : 'ok';
+  };
+  const canBegin = id => G.skillLv(id) < SKILL[id].max && G.skillReqMet(SKILL[id]) && G.skillUnlocked(SKILL[id]);
+  /* Begin the first queued rank that can start; ones still waiting for a prerequisite stay queued */
+  const startQueued = at => {
+    if (S.training) return false;
+    S.skillQ = (S.skillQ || []).filter(id => SKILL[id] && G.skillLv(id) < SKILL[id].max);
+    const i = S.skillQ.findIndex(canBegin);
+    if (i < 0) return false;
+    beginSkill(S.skillQ.splice(i, 1)[0], at);
+    return true;
+  };
+  G.startQueue = (now = S.last) => startQueued(now);
+  G.enqueue = (id, now = S.last) => {
+    if (S.training && now >= S.training.end) G.resolve(now);
+    if (G.queueState(id) !== 'ok') return false;
+    (S.skillQ = S.skillQ || []).push(id);
+    return true;
+  };
+  G.dequeue = i => { if (!S.skillQ || i < 0 || i >= S.skillQ.length) return false; S.skillQ.splice(i, 1); return true; };
+  G.queueUp = i => {
+    const q = S.skillQ;
+    if (!q || i < 1 || i >= q.length) return false;
+    [q[i - 1], q[i]] = [q[i], q[i - 1]];
+    return true;
+  };
+  /* When each rank will finish: the one training now, then the queue in the order it will run */
+  G.queuePlan = () => {
+    if (!S.training || !SKILL[S.training.id]) return [];
+    const {skills, skillP, skillQ, training, doctrine} = S, plan = [];
+    try {
+      S.skills = {...skills}; S.skillP = {...skillP}; S.skillQ = [...(skillQ || [])]; S.doctrine = {...doctrine};
+      let end = training.end;
+      while (S.training) {
+        const id = S.training.id, s = SKILL[id];
+        S.skills[id] = G.skillLv(id) + 1; delete S.skillP[id];
+        if (s.doc && !S.doctrine[s.b]) S.doctrine[s.b] = id;
+        plan.push({id, lv: S.skills[id], end});
+        S.training = null;
+        if (startQueued(end)) end = S.training.end;
+      }
+    } finally { Object.assign(S, {skills, skillP, skillQ, training, doctrine}); }
+    return plan;
   };
   G.doctrineActive = b => (S.doctrine && S.doctrine[b]) || null;
   G.doctrineSwapCost = b => (!G.doctrineActive(b) || G.free) ? 0 : (S.docSwap && S.docSwap[b]) ? DOC_SWAP_LP : 0;
@@ -525,7 +586,7 @@ function createGame(S) {
     if (!G.canEra()) return false;
     const g = G.lpGain(), old = {...S};
     const fresh = newState(now);
-    for (const k of ['life','col','colq','colSpec','links','perks','skills','skillP','skillU','training','doctrine','ach','taps','payloads','signals','offCount','offSec','offCounted','start','seen','ct']) fresh[k] = old[k];
+    for (const k of ['life','col','colq','colSpec','links','perks','skills','skillP','skillU','training','skillQ','doctrine','ach','taps','payloads','signals','offCount','offSec','offCounted','start','seen','ct']) fresh[k] = old[k];
     fresh.lp = old.lp + g; fresh.lpFree = old.lpFree + g; fresh.eras = old.eras + 1; fresh.eraStart = now; fresh.voy = null;
     if (old.perks.vet) { fresh.crew = old.crew; fresh.recruits = old.recruits; }
     if (old.perks.mind) {
@@ -596,8 +657,8 @@ function createGame(S) {
       S.voy = null;
       emit('arkback', sys ? sys.id : null);
     }
-    if (S.training && now >= S.training.end) {
-      const id = S.training.id, s = SKILL[id];
+    while (S.training && now >= S.training.end) {
+      const id = S.training.id, s = SKILL[id], ended = S.training.end;
       S.training = null;
       if (s) {
         S.skills[id] = Math.min(s.max, (S.skills[id] || 0) + 1);
@@ -607,6 +668,7 @@ function createGame(S) {
         const inactive = !!(s.doc && S.doctrine[s.b] !== id);
         G.events.push({type:'skill', msg:id, lv:S.skills[id], inactive});
       }
+      startQueued(ended);
     }
   };
   G.tick = (now, scale = 1) => {
@@ -624,13 +686,13 @@ function createGame(S) {
     if (away < 60) { G.tick(now); return null; }
     const md = G.mods(), counted = Math.min(away, md.capH * 3600);
     S.offCount = (S.offCount || 0) + 1; S.offSec = (S.offSec || 0) + away; S.offCounted = (S.offCounted || 0) + counted;
-    const before = {...S.res}, hadTr = S.training ? S.training.id : null;
+    const before = {...S.res}, seenEvents = G.events.length;
     S.boost = 0;
     S.last = now - counted * 1000;
     G.tick(now, md.offline);
     const got = {}; for (const k of KEYS) if (S.res[k] - before[k] > 0.5) got[k] = S.res[k] - before[k];
-    const skill = hadTr && !S.training && SKILL[hadTr] ? {id:hadTr, lv:G.skillLv(hadTr)} : null;
-    return {away, counted, eff: md.offline, got, skill};
+    const skills = G.events.slice(seenEvents).filter(e => e.type === 'skill').map(e => ({id:e.msg, lv:e.lv}));
+    return {away, counted, eff: md.offline, got, skills};
   };
 
   /* ---------- contracts: 3 daily + 1 weekly. No streaks, no penalties. ---------- */

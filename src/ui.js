@@ -58,6 +58,7 @@ const notifSupported = () => hasNative() || typeof Notification !== 'undefined';
 const notifPerm = () => hasNative() ? Native.notifState() : typeof Notification !== 'undefined' ? Notification.permission : 'unsupported';
 const notifActive = () => notifOn && notifPerm() === 'granted';
 const saveNotif = () => { try { localStorage.setItem(NOTIF_KEY, notifOn ? '1' : '0'); } catch (e) {} };
+const MAX_QUEUE = 2 + PERKS.find(p => p.id === 'syllabus').max; /* tech + skill + perk levels */
 let lastSyncEnds = {mis:0, voy:0, skill:0};
 function syncNative() {
   if (!hasNative()) return;
@@ -67,7 +68,10 @@ function syncNative() {
     if (prefs.nVoy && S.voy) { const y = SYSTEMS.find(x => x.id === S.voy.id); if (y) plan.voy = S.voy.ret ? [Math.round(S.voy.end), 'Lagrange Idle — Ark returned', `Back at Sol from ${y.name} and ready to launch.`] : [Math.round(S.voy.end), 'Lagrange Idle — Ark arrived', `${y.name} reached. Returning to Sol.`]; }
     if (prefs.nSkill && S.training && SKILL[S.training.id]) { const k = SKILL[S.training.id]; plan.skill = [Math.round(S.training.end), 'Lagrange Idle — Skill trained', `${k.n} reached rank ${(S.skills[k.id] || 0) + 1} of ${k.max}.`]; }
   }
-  for (const k of ['mis', 'voy', 'skill']) {
+  const later = notifActive() && !(BETA_ON && gameSpeed !== 1) && prefs.nSkill ? G.queuePlan().slice(1) : [];
+  const qKeys = Array.from({length: MAX_QUEUE}, (_, i) => 'skillq' + i);
+  qKeys.forEach((k, i) => { const x = later[i]; if (x) plan[k] = [Math.round(x.end), 'Lagrange Idle — Skill trained', `${SKILL[x.id].n} reached rank ${x.lv} of ${SKILL[x.id].max}.`]; });
+  for (const k of ['mis', 'voy', 'skill', ...qKeys]) {
     lastSyncEnds[k] = plan[k] ? plan[k][0] : 0;
     try { if (plan[k]) Native.schedule(k, plan[k][1], plan[k][2], plan[k][0]); else Native.cancel(k); } catch (e) {}
   }
@@ -485,6 +489,32 @@ const fmtSkillEff = (eff, m = 1) => Object.entries(eff).map(([k, v]) => {
 const skillPips = (lv, max, active, part = false) => '<div class="sk-pips">' + Array.from({length: max}, (_, i) =>
   `<i class="${i < lv ? 'on' : active && i === lv ? 'cur' : part && i === lv ? 'part' : ''}"></i>`).join('') + '</div>';
 
+/* How to get more queue slots, listing only what is still missing */
+function queueHint() {
+  const [sid, rank] = QUEUE_SKILL, p = PERKS.find(p => p.id === 'syllabus'), out = [];
+  if (!S.tech[QUEUE_TECH]) out.push(`research ${TECH[QUEUE_TECH].n}`);
+  if (G.skillLv(sid) < rank) out.push(`train <button class="link-btn" data-a="skjump:${sid}">${SKILL[sid].n}</button> rank ${rank}`);
+  if ((S.perks.syllabus || 0) < p.max) out.push(`buy the ${p.n} Legacy perk`);
+  return out.join(', ');
+}
+function queueCard() {
+  const slots = G.queueSlots(), q = S.skillQ || [];
+  if (!slots && !q.length) return `<div class="card"><div class="t">Training queue locked</div><div class="d">To open a slot: ${queueHint()}.</div></div>`;
+  const plan = G.queuePlan().slice(1), left = [...plan], extra = {};
+  let h = `<div class="card"><div class="row"><div class="grow t">Queue</div><span class="tag">${q.length} / ${slots}</span></div>`;
+  q.forEach((id, i) => {
+    const k = left.findIndex(x => x.id === id), x = k >= 0 ? left.splice(k, 1)[0] : null;
+    extra[id] = (extra[id] || 0) + 1;
+    const lv = x ? x.lv : G.skillLv(id) + (S.training && S.training.id === id ? 1 : 0) + extra[id];
+    const when = x ? 'done in ' + fmtT((x.end - now()) / 1000) : S.training ? 'waits for a prerequisite' : 'not started';
+    h += `<div class="row sk-q"><div class="grow"><div class="t">${i + 1}. ${SKILL[id].n} → ${lv}</div><div class="d">${when}</div></div>${i ? `<button class="icon-btn" aria-label="Move up" data-a="skqup:${i}">↑</button>` : ''}<button class="icon-btn" aria-label="Remove from queue" data-a="skqrm:${i}">×</button></div>`;
+  });
+  if (!q.length) h += '<div class="d">Empty. Pick a skill and tap Add to queue.</div>';
+  if (q.length && !S.training) h += wide('skqgo', true, 'Start queue');
+  const hint = queueHint();
+  if (hint) h += `<div class="d" style="margin-top:6px">More slots: ${hint}.</div>`;
+  return h + '</div>';
+}
 function skillTile(s, selId, docId) {
   const lv = G.skillLv(s.id), st = G.skillState(s.id);
   const part = st !== 'active' && !!((S.skillP && S.skillP[s.id]) > 0.005);
@@ -497,7 +527,8 @@ function skillTile(s, selId, docId) {
     : st === 'lp' ? `<b style="color:var(--gold)">${s.lp} LP</b>`
     : st === 'locked' && s.lp ? `${s.lp} LP`
     : `${lv}/${s.max}`;
-  return `<button class="${cls}" data-a="sksel:${s.id}"><div class="sk-top"><span>${left}</span><span>${right}</span></div><div class="sk-name">${s.n}</div>${skillPips(lv, s.max, st === 'active', part)}</button>`;
+  const queued = (S.skillQ || []).filter(id => id === s.id).length;
+  return `<button class="${cls}" data-a="sksel:${s.id}">${queued ? `<em class="sk-qn">+${queued}</em>` : ''}<div class="sk-top"><span>${left}</span><span>${right}</span></div><div class="sk-name">${s.n}</div>${skillPips(lv, s.max, st === 'active', part)}</button>`;
 }
 function skillInspector(s, b, md, docId) {
   const lv = G.skillLv(s.id), st = G.skillState(s.id), t = now();
@@ -557,6 +588,11 @@ function skillInspector(s, b, md, docId) {
       `<button class="link-btn" data-a="sksel:${id}">${SKILL[id].n}</button> rank ${r} (${G.skillLv(id)}/${r})`).join(' &amp; ');
     act += `<div class="d" style="color:var(--warn);margin-top:6px">Needs ${reqs}</div><div class="sk-meta"><span>${s.lp ? s.lp + ' LP unlock + real time' : 'Real time only'}</span><span>Rank 1: ${fmtT(dur)}</span></div>`;
   }
+  if (S.training) {
+    const qs = G.queueState(s.id), next = G.projectedLv(s.id) + 1;
+    if (qs === 'ok') act += wide('skq:' + s.id, true, `Add rank ${next} to queue`);
+    else if (qs === 'full' && st !== 'active') act += '<div class="sk-meta"><span>Queue is full</span></div>';
+  }
   return `<div class="sk-insp ${st}"><div class="row"><div class="grow"><div class="d">${sub}</div><div class="t">${s.n}</div></div>${tag}</div><div class="d">${s.d}</div>${skillPips(lv, s.max, st === 'active', frac > 0.005 && st !== 'active')}${eff}${docBox}${act}</div>`;
 }
 function vSkills(rt) {
@@ -572,6 +608,7 @@ function vSkills(rt) {
   } else {
     h += `<div class="card"><div class="row"><div class="grow"><div class="t">Training slot idle</div><div class="d">Tap any node to inspect and train in real time (persists after Legacy).</div></div><span class="tag"${md.skillspd > 1 ? ' style="color:var(--ok)"' : ''}>${md.skillspd > 1 ? '×' + fmtMul(md.skillspd) + ' spd' : 'Idle'}</span></div></div>`;
   }
+  h += queueCard();
   h += '<div class="sub sub-br">' + SKILL_BRANCHES.map(b => {
     const act = S.training && SKILL[S.training.id] && SKILL[S.training.id].b === b.id;
     return `<button class="${ui.skBranch === b.id ? 'on' : ''}" data-a="skbr:${b.id}">${b.n}${act ? '<em class="dot"></em>' : ''}</button>`;
@@ -1534,6 +1571,10 @@ const ACTIONS = {
   voy:v => { if (G.depart(v, now())) { buzz('big'); toast('The Ark is under way'); scheduleNotifs(); } }, res:v => { if (G.research(v)) buzz('soft'); }, rep:() => G.buyRepeat(),
   skbuy:v => { if (G.unlockSkill(v)) save(); },
   sktrain:v => { const sw = !!(S.training && now() < S.training.end); if (G.startSkill(v, now())) { toast(`${sw ? 'Switched to' : 'Training'}: ${SKILL[v].n}`); save(); scheduleNotifs(); } },
+  skq:v => { if (G.enqueue(v, now())) { toast(`Queued: ${SKILL[v].n}`); save(); scheduleNotifs(); } },
+  skqrm:v => { if (G.dequeue(+v)) { save(); scheduleNotifs(); } },
+  skqup:v => { if (G.queueUp(+v)) { save(); scheduleNotifs(); } },
+  skqgo:() => { if (G.startQueue(now())) { save(); scheduleNotifs(); } },
   skstop:() => { if (G.pauseSkill(now())) { toast('Skill training paused'); save(); scheduleNotifs(); } },
   rec:() => G.recruit(), train:v => G.train(v), perk:v => G.buyPerk(v),
   bye:(v, c) => { if (c === v) G.dismiss(v); else return v; },
@@ -1668,7 +1709,7 @@ addEventListener('resize', backdrop);
 function welcomeBack(o) {
   if (!o) return;
   const got = Object.entries(o.got).map(([k, v]) => `<p style="color:${rCol(k)}">+${fmt(v)} ${RES[k].n}</p>`).join('');
-  const sk = o.skill && SKILL[o.skill.id] ? `<p style="color:var(--ok)">Skill trained: <b>${SKILL[o.skill.id].n} ${o.skill.lv}/${SKILL[o.skill.id].max}</b></p>` : '';
+  const sk = (o.skills || []).filter(x => SKILL[x.id]).map(x => `<p style="color:var(--ok)">Skill trained: <b>${SKILL[x.id].n} ${x.lv}/${SKILL[x.id].max}</b></p>`).join('');
   if ((got || sk) && prefs.welcome) modal(`<h3>Welcome back, Director</h3><p>Away ${fmtT(o.away)}. Your crews worked ${fmtT(o.counted)} at ${Math.round(o.eff * 100)}%.</p>${got}${sk}`);
 }
 

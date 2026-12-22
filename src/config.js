@@ -10,9 +10,15 @@ const CONTRACTS_ON = true;
 
 /* Current version & release notes shown once after an update.
    Bump APP_VERSION and prepend a new entry in CHANGELOG for each release. */
-const APP_VERSION = '1.15.0';
+const APP_VERSION = '1.16.0';
 const GITHUB_REPO = 'Revnart/Lagrange-Idle---Google';
 const CHANGELOG = [
+  {v:'1.16.0', title:'Training queue', items:[
+    'Queue skill ranks in Lab › Skills. The next one starts by itself, also while the app is closed.',
+    'Slots open as you progress: research Autonomous fleet, train Curriculum Design to rank 3, or buy the new Training syllabus Legacy perk (up to 5 slots in total).',
+    'The Welcome back summary lists every skill rank finished while you were away.',
+    'Help updated: new answers on the queue, Ark variants, voyage events and trade links; outdated ones fixed.'
+  ]},
   {v:'1.15.0', title:'Voyage events and colony network', items:[
     'Two events happen on each outbound Ark voyage. Decide for extra output or a shorter flight; doing nothing is always safe.',
     'Some choices need a certain Ark variant or crew member.',

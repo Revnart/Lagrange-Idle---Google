@@ -322,8 +322,12 @@ const PERKS = [
   {id:'academy',cat:'team',n:'Flight academy',d:'Skills train 8% faster per level',c:6,g:1.7,max:10,eff:{skillspd:0.08}},
   {id:'alumni',cat:'team',n:'Alumni network',d:'Crew hiring cost grows more slowly',c:6,g:2,max:5,eff:{recg:0.04}},
   {id:'berth',cat:'team',n:'Reserve berths',d:'+1 crew berth per level',c:25,g:3,max:2,eff:{slots:1}},
+  {id:'syllabus',cat:'team',n:'Training syllabus',d:'+1 skill queue slot per level. Queued ranks start by themselves.',c:8,g:2.5,max:3},
   {id:'history',cat:'team',n:'Living history',d:'+5% Legacy earned per level',c:10,g:1.8,max:10,eff:{lpx:0.05}}
 ];
+
+/* What opens skill queue slots (plus 1 per level of the 'syllabus' Legacy perk) */
+const QUEUE_TECH = 'c4', QUEUE_SKILL = ['s6', 3];
 
 /* Permanent skill tree: survives Legacy resets. One skill trains at a time in real time.
    Each discipline has 1 root + 3 diverging paths (T2 → T3 → T4). Tier 4 nodes (doc:1) are

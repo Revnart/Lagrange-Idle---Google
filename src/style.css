@@ -232,6 +232,8 @@ canvas.map{display:block;width:100%;aspect-ratio:1;background:var(--map-bg);bord
 .sk-head{border-color:var(--acc);background:var(--acc-bg)}
 .sk-head .bar i,.sk-insp.active .bar i{background:var(--acc)}
 .sk-map{margin:4px 0 8px}
+.sk-q{align-items:center;margin-top:6px;gap:6px}
+.sk-qn{position:absolute;top:-5px;right:-3px;font:600 10px var(--head);font-style:normal;color:var(--bg);background:var(--acc);border-radius:3px;padding:0 4px;z-index:1}
 .sk-r1{display:flex;justify-content:center}
 .sk-r1 .sk-tile{width:calc(46%);min-width:136px;max-width:210px}
 .sk-r3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
