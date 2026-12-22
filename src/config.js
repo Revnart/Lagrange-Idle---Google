@@ -10,8 +10,13 @@ const CONTRACTS_ON = true;
 
 /* Current version & release notes shown once after an update.
    Bump APP_VERSION and prepend a new entry in CHANGELOG for each release. */
-const APP_VERSION = '1.12.0';
+const APP_VERSION = '1.13.0';
 const CHANGELOG = [
+  {v:'1.13.0', title:'More Legacy perks and secret awards', items:[
+    '15 new Legacy perks, grouped by what they do. Every perk shows its level and maximum.',
+    '12 secret awards with medals in HQ › Goals. They stay ??? until you earn them.',
+    'Level limits are now shown on facilities, upgrades, drones, missions, technologies, crew, colonies and the Ark.'
+  ]},
   {v:'1.12.0', title:'Haptics and more settings', items:[
     'Gentle vibration for heavy payloads, caught signals, arrivals, milestones and big purchases. Turn it off in ⚙ › Settings, or keep it and silence just the everyday taps.',
     'New switches: animations, star background, tap numbers, keep screen on, arrival windows, welcome back summary, space facts and swiping between tabs.',

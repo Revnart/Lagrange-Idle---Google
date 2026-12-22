@@ -242,14 +242,33 @@ const ARK = [
   {n:'Fusion core',d:'The heart of the Ark.',cost:{cr:6e12,metal:5e9,he3:2e4}}
 ];
 
+/* Legacy perks, bought with Legacy points; they survive every reset.
+   c = first price, g = price growth per level, max = level cap.
+   eff = bonus per level (same keys as tech and skills). Perks without eff are handled in engine.js. */
+const PERK_CATS = [['era','New era start'],['launch','Launch and signals'],['ops','Missions and construction'],['yield','Production'],['team','Crew, training and Legacy']];
 const PERKS = [
-  {id:'seed',n:'Seed funding',d:'Start each new era with 100K credits per level',c:2,g:2,max:6},
-  {id:'auto',n:'Launch autopilot',d:'+1 automatic launch per second per level',c:3,g:2,max:5},
-  {id:'night',n:'Night shift',d:'+4 h offline cap per level',c:4,g:2,max:4},
-  {id:'cheap',n:'Flight heritage',d:'Facilities and drones 5% cheaper per level',c:5,g:2.2,max:6},
-  {id:'fast',n:'Known trajectories',d:'Missions 10% faster per level',c:5,g:2.2,max:5},
-  {id:'vet',n:'Astronaut corps',d:'Keep your crew when starting a new era',c:8,g:1,max:1},
-  {id:'mind',n:'Institutional memory',d:'Keep propulsion tech and engines up to nuclear',c:15,g:1,max:1}
+  {id:'seed',cat:'era',n:'Seed funding',d:'Start each new era with 100K credits per level',c:2,g:2,max:6},
+  {id:'stock',cat:'era',n:'Mothballed stations',d:'Start each new era with 10 Ground Stations per level',c:4,g:2,max:5},
+  {id:'pads',cat:'era',n:'Standing launch pads',d:'Keep your first three LAUNCH upgrades when starting a new era',c:12,g:1,max:1},
+  {id:'vet',cat:'era',n:'Astronaut corps',d:'Keep your crew when starting a new era',c:8,g:1,max:1},
+  {id:'mind',cat:'era',n:'Institutional memory',d:'Keep propulsion tech and engines up to nuclear',c:15,g:1,max:1},
+  {id:'auto',cat:'launch',n:'Launch autopilot',d:'+1 automatic launch per second per level',c:3,g:2,max:5},
+  {id:'tap',cat:'launch',n:'Veteran pad crews',d:'+50% base tap and +5 s heavy payload per level',c:3,g:1.6,max:10,eff:{tap:0.5}},
+  {id:'reload',cat:'launch',n:'Rapid refuelling',d:'Heavy payload recharges 5% faster per level',c:4,g:1.9,max:5,eff:{paycd:0.05}},
+  {id:'sky',cat:'launch',n:'Sky watchers',d:'+15% signal rewards and longer flares per level',c:3,g:1.7,max:8,eff:{sig:0.15}},
+  {id:'night',cat:'ops',n:'Night shift',d:'+4 h offline cap per level',c:4,g:2,max:4},
+  {id:'standby',cat:'ops',n:'Standing orders',d:'+5% offline production rate per level',c:6,g:2,max:4,eff:{off:0.05}},
+  {id:'cheap',cat:'ops',n:'Flight heritage',d:'Facilities and drones 5% cheaper per level',c:5,g:2.2,max:6},
+  {id:'tools',cat:'ops',n:'Shared tooling',d:'Ship systems and base modules 4% cheaper per level',c:8,g:2,max:5,eff:{modc:0.04}},
+  {id:'fast',cat:'ops',n:'Known trajectories',d:'Missions 10% faster per level',c:5,g:2.2,max:5},
+  {id:'archive',cat:'ops',n:'Mission archive',d:'+10% mission rewards per level',c:4,g:1.6,max:10,eff:{rew:0.10}},
+  {id:'prospect',cat:'yield',n:'Prospecting charter',d:'+10% asteroid mining per level',c:5,g:1.6,max:10,eff:{mine:0.10}},
+  {id:'grid',cat:'yield',n:'Grid blueprints',d:'+10% grid energy per level',c:5,g:1.6,max:10,eff:{power:0.10}},
+  {id:'papers',cat:'yield',n:'Published research',d:'+10% science per level',c:6,g:1.6,max:10,eff:{sci:0.10}},
+  {id:'academy',cat:'team',n:'Flight academy',d:'Skills train 8% faster per level',c:6,g:1.7,max:10,eff:{skillspd:0.08}},
+  {id:'alumni',cat:'team',n:'Alumni network',d:'Crew hiring cost grows more slowly',c:6,g:2,max:5,eff:{recg:0.04}},
+  {id:'berth',cat:'team',n:'Reserve berths',d:'+1 crew berth per level',c:25,g:3,max:2,eff:{slots:1}},
+  {id:'history',cat:'team',n:'Living history',d:'+5% Legacy earned per level',c:10,g:1.8,max:10,eff:{lpx:0.05}}
 ];
 
 /* Permanent skill tree: survives Legacy resets. One skill trains at a time in real time.

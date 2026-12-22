@@ -203,6 +203,7 @@ function guideCard() {
 }
 
 /* ---------- BASE ---------- */
+const ownUp = f => f.up.filter((_, i) => S.up[f.id + '_' + i]).length;
 function vBase(rt) {
   const s = ui.sub.base;
   let h = '';
@@ -224,7 +225,8 @@ function vBase(rt) {
         if (f.pow > 0) out = [`+${fmt(f.pow * G.facMult(f) * rt.md.power)} energy each`, `build: +${pct(G.gridGain(f.pow * G.facMult(f) * rt.md.power * q.n, rt.energy))} all production`];
         else out = [out.join(' · ') + ' each'];
         const oc = rCol(f.pow > 0 ? 'cr' : Object.keys(rt.per[f.id])[0] || 'cr');
-        const mile = `<div class="mile">${bar(next ? (n - prev) / (next - prev) : 1)}<span>${next ? `${n} / ${next} · ×2 at ${next}` : `${n} · all milestones`}</span></div>`;
+        const reached = MILES.filter(m => n >= m).length, ownedUps = f.up.filter((_, i) => S.up[f.id + '_' + i]).length;
+        const mile = `<div class="mile">${bar(next ? (n - prev) / (next - prev) : 1)}<span>${next ? `${n} / ${next} · ×2 at ${next}` : `${n} · all milestones`}</span></div><div class="lim">Milestones ${reached}/${MILES.length} · Upgrades ${ownedUps}/${f.up.length} · Count ∞</div>`;
         h += `<div class="card fac" id="f-${f.id}"><div class="fg"><div class="art"><i class="pic art-fac-${f.id}"></i><b class="n">${String(n).padStart(2, '0')}</b></div><div class="fi"><div class="t">${f.n}</div><div class="d d-desc">${f.d}</div></div><div class="fo"><div class="d d-out" style="color:${oc}">${out.join(' · ')}</div>${mile}</div>${btn('fac:' + f.id, q.ok, 'Build ×' + q.n, q.cost)}</div></div>`;
       }
       h += '</div>';
@@ -233,7 +235,7 @@ function vBase(rt) {
     if (!S.done.neo) h += '<div class="card"><div class="t">Asteroid mining is locked</div><div class="d">Reach the Near-Earth Asteroids (Map tab) to start building mining drones.</div></div>';
     else {
       const q = G.droneQuote(ui.mode), nx = MILES.find(m => m > S.drones);
-      h += seg() + `<div class="card"><div class="row"><div class="n">${S.drones}</div><div class="grow"><div class="t">Mining drones</div><div class="d">${G.idle()} idle${G.idle() > 0 && freeSites === 0 ? ' (all sites full)' : ''}${nx ? ' · fleet yield ×2 at ' + nx : ''}</div></div>${btn('drone', q.ok, 'Build ×' + q.n, q.cost)}</div><button class="buy wide auto ${!S.autoAssign || (G.idle() > 0 && freeSites > 0) ? 'ok' : ''}" data-a="auto"><strong>Auto-assign: <b>${S.autoAssign ? 'ON' : 'OFF'}</b></strong></button></div><h2>Asteroid targets // Harvest logistics</h2><div class="bgrid">`;
+      h += seg() + `<div class="card"><div class="row"><div class="n">${S.drones}</div><div class="grow"><div class="t">Mining drones</div><div class="d">${G.idle()} idle${G.idle() > 0 && freeSites === 0 ? ' (all sites full)' : ''}${nx ? ' · fleet yield ×2 at ' + nx : ''}</div><div class="d">Fleet milestones ${MILES.filter(m => S.drones >= m).length}/${MILES.length} · drone count ∞</div></div>${btn('drone', q.ok, 'Build ×' + q.n, q.cost)}</div><button class="buy wide auto ${!S.autoAssign || (G.idle() > 0 && freeSites > 0) ? 'ok' : ''}" data-a="auto"><strong>Auto-assign: <b>${S.autoAssign ? 'ON' : 'OFF'}</b></strong></button></div><h2>Asteroid targets // Harvest logistics</h2><div class="bgrid">`;
       for (const a of ROCKS) {
         const open = S.done[a.at], n = S.rocks[a.id] || 0;
         const y = Object.entries(a.y).map(([k, v]) => `${fmt(v * rt.md.mult[k] * rt.md.mine * G.droneMult() * rt.grid)} ${RES[k].s}`).join(', ');
@@ -248,6 +250,8 @@ function vBase(rt) {
       const sec = Math.max(...ks.map(k => cost[k] / gains[k]));
       return isFinite(sec) && sec > 0 && sec < 365 * 86400 ? `Pays back in ${fmtT(sec)}` : '';
     };
+    const has = l => l.filter(u => S.up[u.id]).length;
+    h += `<div class="d" style="margin-bottom:6px">Installed ${Object.keys(S.up).length} / ${TOTAL_UPGRADES}: facility ${has(FACUP)}/${FACUP.length} · launch ${has(TAPUP)}/${TAPUP.length} · base ${has(BASEUP)}/${BASEUP.length}</div>`;
     if (!ups.length) h += '<div class="card"><div class="d">No upgrades on offer right now. Build more facilities, drones, or reach new destinations to unlock them.</div></div>';
     if (ups.length) h += '<div class="bgrid">';
     for (const u of ups) {
@@ -258,7 +262,7 @@ function vBase(rt) {
         const rel = G.gridGain(addE, rt.energy), gains = {};
         for (const k of KEYS) if (rt.r[k] > 0) gains[k] = rt.r[k] * rel;
         const res = Object.entries(gains).map(([k, v]) => `<span style="color:${rCol(k)}">+${fmtD(v)} ${RES[k].s}/s</span>`).join(' · ');
-        sub = `${f.n} ×2 energy · ${n} built (${fmt(rt.energy)} → ${fmt(rt.energy + addE)})`;
+        sub = `${f.n} ×2 energy · upgrades ${ownUp(f)}/${f.up.length} · ${n} built (${fmt(rt.energy)} → ${fmt(rt.energy + addE)})`;
         gain = `<div class="d" style="color:var(--ok);margin-top:2px">${fmtPct(rel)} all production (+${fmt(addE)} energy)</div>`;
         const notes = [res, pb(u.cost, gains)].filter(Boolean);
         if (notes.length) extra = `<div class="d">${notes.join(' · ')}</div>`;
@@ -271,7 +275,7 @@ function vBase(rt) {
         }).join('<br>');
         const each = entries.map(([k, one]) => `${fmtD(one)} → ${fmtD(one * 2)} ${RES[k].s}/s`).join(' · ');
         const showEach = n > 1 || entries.some(([k, one]) => (rt.r[k] || 0) > one * n * 1.001);
-        sub = `${f.n} ×2 output · ${n} built`;
+        sub = `${f.n} ×2 output · upgrades ${ownUp(f)}/${f.up.length} · ${n} built`;
         gain = `<div class="d" style="color:var(--text);margin-top:2px">${res}</div>`;
         const notes = [showEach ? 'Each: ' + each : '', pb(u.cost, gains)].filter(Boolean);
         if (notes.length) extra = `<div class="d">${notes.join(' · ')}</div>`;
@@ -295,7 +299,7 @@ function vBase(rt) {
         if (u.eff.power && rt2.energy > rt.energy) parts.push(`+${fmt(rt2.energy - rt.energy)} energy`);
         const payTxt = pb(u.cost, gains);
         if (payTxt) parts.push(payTxt);
-        sub = `${u.cat} · ${u.d}`;
+        sub = `${u.cat} · one-time · ${u.d}`;
         gain = `<div class="d" style="color:var(--ok);margin-top:2px">${fmtSkillEff(u.eff, 1)}</div>`;
         if (parts.length) extra = `<div class="d">${parts.join(' · ')}</div>`;
       } else {
@@ -305,15 +309,13 @@ function vBase(rt) {
         for (const k of KEYS) if (rt.r[k] > 0) payDiff[k] = rt.r[k] * 10;
         payDiff.cr = Math.max((rt.r.cr || 0) * secNext, tapNext * 10) - (payNow.cr || 0);
         const pRes = Object.entries(payDiff).filter(([, v]) => v > 0).map(([k, v]) => `<span style="color:${rCol(k)}">+${fmtD(v)} ${RES[k].s}</span>`).join(' · ');
-        sub = `LAUNCH button · base tap ×${u.mult}`;
+        sub = `LAUNCH button · level ${TAPUP.indexOf(u) + 1}/${TAPUP.length} · base tap ×${u.mult}`;
         gain = `<div class="d" style="color:var(--text);margin-top:2px">Tap: <span style="color:${rCol('cr')}">+${fmtD(tapAdd)} CR</span> (${fmtD(tapNow)} → ${fmtD(tapNext)})</div>`;
         extra = `<div class="d">Payload (${secNow}s → ${secNext}s): ${pRes}</div>`;
       }
       h += `<div class="card"><div class="row"><div class="grow"><div class="t">${u.n}</div><div class="d d-desc">${sub}</div>${gain}<div class="d-extra">${extra}</div></div>${btn('up:' + u.id, G.can(u.cost), 'Buy', u.cost)}</div></div>`;
     }
     if (ups.length) h += '</div>';
-    const owned = Object.keys(S.up).length;
-    h += `<div class="d" style="text-align:center;margin-top:6px">${owned} of ${TOTAL_UPGRADES} upgrades installed</div>`;
   }
   return h;
 }
@@ -325,6 +327,7 @@ function vMap() {
   if (s === 'mis') {
     if (S.mis && MISSIONS.some(x => x.id === S.mis.id)) h += `<canvas class="map flight" data-map="flight" style="aspect-ratio:5/4"></canvas><div class="d" style="margin-bottom:8px">${flightNote(S.mis.id)}</div>`;
     const shown = MISSIONS.filter(m => !m.after || S.done[m.after] || S.done[m.id]);
+    h += `<h2>Destinations<span>${Object.keys(S.done).length} / ${MISSIONS.length} reached</span></h2>`;
     for (const m of [...shown].reverse()) {
       const st = G.missionState(m);
       let foot = '';
@@ -349,7 +352,7 @@ function vMap() {
     const sys = SYSTEMS.find(x => x.id === ui.sys);
     if (sys) h += sysCard(sys);
     h += '<h2>Known systems<span>' + Object.keys(S.col).length + ' / ' + SYSTEMS.length + ' settled</span></h2><div class="bgrid">';
-    h += SYSTEMS.map(x => `<button class="card" style="display:block;width:100%;text-align:left" data-a="sys:${x.id}"><div class="row"><div class="grow"><div class="t">${x.name}</div><div class="d">${x.ly} ly · ${x.spec} · ${x.planets.length} planet${x.planets.length > 1 ? 's' : ''}</div></div><span class="tag" style="color:${S.col[x.id] ? 'var(--ok)' : 'var(--mute)'}">${S.col[x.id] ? 'Level ' + S.col[x.id] : 'Unsettled'}</span></div></button>`).join('');
+    h += SYSTEMS.map(x => `<button class="card" style="display:block;width:100%;text-align:left" data-a="sys:${x.id}"><div class="row"><div class="grow"><div class="t">${x.name}</div><div class="d">${x.ly} ly · ${x.spec} · ${x.planets.length} planet${x.planets.length > 1 ? 's' : ''}</div></div><span class="tag" style="color:${S.col[x.id] ? 'var(--ok)' : 'var(--mute)'}">${S.col[x.id] ? `Level ${S.col[x.id]} / 5` : 'Unsettled · max 5'}</span></div></button>`).join('');
     h += '</div>';
   }
   return h;
@@ -358,7 +361,7 @@ function sysCard(sys) {
   const v = G.voyageInfo(sys), lv = v.lv;
   let h = `<div class="card" style="border-color:var(--blue)"><div class="t">${sys.name}</div><div class="d">${sys.con} · ${sys.ly} light-years · ${sys.spec}</div><p class="d" style="margin:6px 0">${sys.note}</p>`;
   h += sys.planets.map(p => `<div class="d">● <b style="color:var(--text)">${p.n}</b> ${[p.m && (p.m > 100 ? (p.m / 317.8).toFixed(2) + ' Jupiter masses' : p.m + ' Earth masses'), p.r && p.r + ' Earth radii', p.p && 'year ' + (p.p > 1000 ? (p.p / 365.25).toFixed(1) + ' yr' : p.p + ' d')].filter(Boolean).join(' · ')}</div>`).join('');
-  h += `<div class="fact">Colony bonus: +${8 * sys.planets.length}% all production per level.</div>`;
+  h += `<div class="fact">Colony level ${lv} / 5 · +${8 * sys.planets.length}% all production per level.</div>`;
   if (S.voy && S.voy.id === sys.id) h += bar((now() - S.voy.start) / (S.voy.end - S.voy.start)) + `<div class="d">${S.voy.ret ? 'Ark returning to Sol' : 'Ark outbound'} · ${fmtT((S.voy.end - now()) / 1000)}</div>`;
   else if (!G.arkReady()) h += '<div class="d" style="color:var(--warn);margin-top:8px">Build the Ark first (Ship › Interstellar).</div>';
   else if (S.ship.engine < 5) h += '<div class="d" style="color:var(--warn);margin-top:8px">Needs a fusion drive.</div>';
@@ -383,7 +386,7 @@ function vShip() {
     }
     h += '</div>';
   } else {
-    h += '<div class="card"><div class="t">The Ark</div><div class="d">A generation ship to carry people to other suns. Construction opens once you reach the heliopause.</div>' + bar(S.ark / ARK.length) + '</div>';
+    h += '<div class="card"><div class="t">The Ark</div><div class="d">A generation ship to carry people to other suns. Construction opens once you reach the heliopause.</div>' + bar(S.ark / ARK.length) + `<div class="d">Stage ${S.ark} / ${ARK.length}</div></div>`;
     ARK.forEach((a, i) => {
       const done = i < S.ark, cur = i === S.ark;
       h += `<div class="card ${done ? 'done' : cur ? '' : 'locked'}"><div class="t">${a.n} ${done ? '✓' : ''}</div><div class="d">${a.d}</div>${cur ? (!S.done.helio ? '<div class="d" style="color:var(--warn)">Reach the heliopause first.</div>' : a.tech && !S.tech[a.tech] ? `<div class="d" style="color:var(--warn)">Needs research: ${TECH[a.tech].n}</div>` : wide('ark', G.can(a.cost), 'Construct', a.cost)) : ''}</div>`;
@@ -552,10 +555,10 @@ function vLab(rt) {
     }
     const eff = Object.entries(t.eff).map(([k, v]) => k === 'slots' ? `+${v} crew berth${v > 1 ? 's' : ''}` : k === 'tap' ? `+${v} base tap, payload +10 s` : `+${Math.round(v * 100)}% ${({all:'all production', cr:'credits', metal:'metals', ice:'water ice', sci:'science', he3:'helium-3', am:'antimatter', mine:'mining', speed:'mission speed', power:'grid energy', voyage:'voyage speed', cheap:'discount', off:'offline output', colx:'colony bonus', crewx:'crew bonus'})[k] || k}`).join(', ');
     const prev = st === 'locked' ? `<div class="d" style="color:var(--warn)">Research “${TECH[b.id + t.tier].n}” first.</div>` : '';
-    h += `<div class="card ${st === 'done' ? 'done' : st === 'locked' ? 'locked' : ''}"><div class="row"><div class="grow"><div class="t">${t.n}</div><div class="d d-desc">${t.d}</div>${eff ? `<div class="d d-out" style="color:var(--ok)">${eff}</div>` : ''}${prev}</div>${st === 'done' ? '<span class="tag" style="color:var(--ok)">Done</span>' : btn('res:' + t.id, st === 'ok', st === 'locked' ? 'Locked' : 'Research', {sci:t.cost})}</div></div>`;
+    h += `<div class="card ${st === 'done' ? 'done' : st === 'locked' ? 'locked' : ''}"><div class="row"><div class="grow"><div class="t">${t.n}</div><div class="d">Tier ${i} / 6</div><div class="d d-desc">${t.d}</div>${eff ? `<div class="d d-out" style="color:var(--ok)">${eff}</div>` : ''}${prev}</div>${st === 'done' ? '<span class="tag" style="color:var(--ok)">Done</span>' : btn('res:' + t.id, st === 'ok', st === 'locked' ? 'Locked' : 'Research', {sci:t.cost})}</div></div>`;
   }
   h += '</div>';
-  if (S.tech.x6 || S.tech[b.id + 6]) h += `<h2>Fundamental physics</h2><div class="card"><div class="row"><div class="n">${S.repeat}</div><div class="grow"><div class="t">Deeper theory</div><div class="d">+15% all production, forever repeatable</div></div>${btn('rep', G.can(G.repeatCost()), 'Research', G.repeatCost())}</div></div>`;
+  if (S.tech.x6 || S.tech[b.id + 6]) h += `<h2>Fundamental physics</h2><div class="card"><div class="row"><div class="n">${S.repeat}</div><div class="grow"><div class="t">Deeper theory</div><div class="d">+15% all production, forever repeatable · no max level (∞)</div></div>${btn('rep', G.can(G.repeatCost()), 'Research', G.repeatCost())}</div></div>`;
   return h;
 }
 
@@ -572,6 +575,33 @@ function vContracts() {
   if (c.wk) h += `<h2>Weekly contract<span>new in ${fmtT(toMon)}</span></h2>` + card(c.wk, 'w');
   return h + '<div class="d" style="margin:2px 0 10px">No streaks and no penalties. Finished contracts you forget to claim are collected automatically at the reset. Unfinished ones are replaced.</div>';
 }
+/* Is a perk's stat already at the game's hard limit, so another level would add nothing? */
+const perkWasted = (id, md) => ({standby: md.offline >= 1, cheap: md.cheap <= 0.4, reload: md.paycd <= 0.35, tools: md.modc <= 0.5, alumni: md.recg <= 1.25})[id];
+function perkList(md) {
+  const have = PERKS.reduce((a, p) => a + Math.min(p.max, S.perks[p.id] || 0), 0), all = PERKS.reduce((a, p) => a + p.max, 0);
+  let h = `<div class="d" style="margin-bottom:6px">Perk levels owned: ${have} / ${all}</div>`;
+  for (const [cat, title] of PERK_CATS) {
+    h += `<h2>${title}</h2><div class="bgrid">`;
+    for (const p of PERKS.filter(p => p.cat === cat)) {
+      const lv = S.perks[p.id] || 0, max = lv >= p.max, cost = G.perkCost(p);
+      let now = '';
+      if (p.eff) {
+        const f = m => p.id === 'tap' ? `+${Math.round(p.eff.tap * m * 100)}% base tap, +${10 * p.eff.tap * m} s payload` : fmtSkillEff(p.eff, m);
+        now = `<div class="d">${lv ? 'Now: ' + f(lv) + ' · ' : ''}At max: ${f(p.max)}</div>`;
+      }
+      const warn = !max && perkWasted(p.id, md) ? '<div class="d" style="color:var(--warn)">Game limit already reached: another level adds nothing now.</div>' : '';
+      h += `<div class="card ${max ? 'done' : ''}"><div class="row"><div class="n">${lv}<div class="d">/${p.max}</div></div><div class="grow"><div class="t">${p.n}</div><div class="d d-desc">${p.d}</div>${now}${warn}</div>${max ? '<span class="tag" style="color:var(--ok)">Max</span>' : btn('perk:' + p.id, G.free || S.lpFree >= cost, 'Level ' + (lv + 1), null).replace('</strong>', `</strong><span class="cost"><span>${G.free ? 'Free' : cost.toLocaleString() + ' Legacy'}</span></span>`)}</div>${bar(lv / p.max)}</div>`;
+    }
+    h += '</div>';
+  }
+  return h;
+}
+/* Awards: secret ones stay ??? until earned and carry a medal. Own art: src/img/medal-<id>.png */
+function achCard(a) {
+  const got = !!S.ach[a.id], hide = a.secret && !got;
+  const medal = a.secret ? `<div class="medal ${got ? '' : 'off'}"><i class="pic art-badge ${got ? 'art-medal-' + a.id : ''}"></i></div>` : '';
+  return `<div class="card ach ${got ? 'done' : ''}"><div class="row">${medal}<div class="grow"><div class="t">${hide ? '???' : a.n}</div><div class="d d-desc">${hide ? 'Secret award' : a.d}</div></div>${got ? '<span class="tag" style="color:var(--ok)">Earned</span>' : ''}</div></div>`;
+}
 function vHQ(rt, tab = 'hq') {
   const s = ui.sub[tab], md = rt.md;
   let h = subs(tab, tab === 'sys' ? [['set','Settings'], ['stat','Stats'], ['help','Help']]
@@ -587,20 +617,18 @@ function vHQ(rt, tab = 'hq') {
       const r = ROLES.find(r => r.id === c.role), rr = RARITY[c.r];
       const bonus = rr.p * r.m * (1 + 0.25 * (c.lv - 1)) * md.crewx;
       const rc = rarCol(c.r);
-      h += `<div class="card" style="border-left:3px solid ${rc}"><div class="row"><div class="grow"><div class="t">${c.name}</div><div class="d"><span style="color:${rc}">${rr.n}</span> ${r.n} · level ${c.lv}</div><div class="d" style="color:var(--ok)">+${pct(bonus)} ${r.t}</div></div>${c.lv < 10 ? btn('train:' + c.id, G.can(G.trainCost(c)), 'Train', G.trainCost(c)) : '<span class="tag">Max</span>'}<button class="icon-btn" aria-label="Dismiss" data-a="bye:${c.id}">${ui.confirm === c.id ? '?' : '×'}</button></div></div>`;
+      h += `<div class="card" style="border-left:3px solid ${rc}"><div class="row"><div class="grow"><div class="t">${c.name}</div><div class="d"><span style="color:${rc}">${rr.n}</span> ${r.n} · level ${c.lv} / 10</div><div class="d" style="color:var(--ok)">+${pct(bonus)} ${r.t}</div></div>${c.lv < 10 ? btn('train:' + c.id, G.can(G.trainCost(c)), 'Train', G.trainCost(c)) : '<span class="tag">Max</span>'}<button class="icon-btn" aria-label="Dismiss" data-a="bye:${c.id}">${ui.confirm === c.id ? '?' : '×'}</button></div></div>`;
     }
   } else if (s === 'era') {
     const g = G.lpGain();
-    h += `<div class="card"><div class="t">Start a new space age</div><div class="d">Return to Earth and rebuild, much faster. You keep star colonies, skills, awards and Legacy. Each Legacy point earned gives +4% to all production, forever.</div><p style="margin-top:8px">Legacy: <b>${S.lp}</b> (+${S.lp * 4}%) · to spend: <b>${S.lpFree}</b></p><div class="d">A new era now would add <b style="color:var(--gold)">${g}</b>${md.lpx > 1 ? ` (×${fmtMul(md.lpx)} from skills)` : ''}. ${S.done.jupiter ? '' : 'Unlocks after reaching Jupiter.'}</div>${wide('era', G.canEra(), ui.confirm === 'era' ? 'Tap again to confirm reset' : 'Begin new era (+' + g + ')')}</div><h2>Legacy perks<span>also unlocks <button class="link-btn" data-a="goskill:ops">Skills</button></span></h2><div class="bgrid">`;
-    for (const p of PERKS) {
-      const lv = S.perks[p.id] || 0;
-      h += `<div class="card"><div class="row"><div class="n">${lv}</div><div class="grow"><div class="t">${p.n}</div><div class="d d-desc">${p.d}</div></div>${lv >= p.max ? '<span class="tag">Max</span>' : btn('perk:' + p.id, G.free || S.lpFree >= G.perkCost(p), G.free ? 'Free' : G.perkCost(p) + ' Legacy')}</div></div>`;
-    }
-    h += '</div>';
+    h += `<div class="card"><div class="t">Start a new space age</div><div class="d">Return to Earth and rebuild, much faster. You keep star colonies, skills, awards and Legacy. Each Legacy point earned gives +4% to all production, forever.</div><p style="margin-top:8px">Legacy: <b>${S.lp}</b> (+${S.lp * 4}%) · to spend: <b>${S.lpFree}</b></p><div class="d">A new era now would add <b style="color:var(--gold)">${g}</b>${md.lpx > 1 ? ` (×${fmtMul(md.lpx)} from skills)` : ''}. ${S.done.jupiter ? '' : 'Unlocks after reaching Jupiter.'}</div>${wide('era', G.canEra(), ui.confirm === 'era' ? 'Tap again to confirm reset' : 'Begin new era (+' + g + ')')}</div><h2>Legacy perks<span>also unlocks <button class="link-btn" data-a="goskill:ops">Skills</button></span></h2>`;
+    h += perkList(md);
   } else if (s === 'ach') {
     if (CONTRACTS_ON) h += vContracts();
     const n = Object.keys(S.ach).length;
-    h += `<h2>Awards<span>${n} / ${ACH.length} · +${n}% production</span></h2><div class="bgrid">${ACH.map(a => `<div class="card ach ${S.ach[a.id] ? 'done' : ''}"><div class="row"><div class="grow"><div class="t">${a.n}</div><div class="d d-desc">${a.d}</div></div>${S.ach[a.id] ? '<span class="tag" style="color:var(--ok)">Earned</span>' : ''}</div></div>`).join('')}</div>`;
+    const plain = ACH.filter(a => !a.secret), hidden = ACH.filter(a => a.secret), count = l => l.filter(a => S.ach[a.id]).length;
+    h += `<h2>Awards<span>${n} / ${ACH.length} · +${n}% production</span></h2><div class="bgrid">${plain.map(achCard).join('')}</div>`;
+    h += `<h2>Secret awards<span>${count(hidden)} / ${hidden.length}</span></h2><div class="bgrid">${hidden.map(achCard).join('')}</div>`;
   } else if (s === 'stat') {
     h += vStats(rt);
   } else if (s === 'help') {
@@ -648,6 +676,7 @@ function vStats(rt) {
     tot + b.nodes.filter(s => !s.doc).reduce((a, s) => a + (s.eff.cap || 0) * s.max, 0)
         + Math.max(0, ...b.nodes.filter(s => s.doc).map(s => (s.eff.cap || 0) * s.max)), 0);
   const maxCapH = baseCapH + maxCargo + maxNight + maxSkillCap + maxUpCap;
+  const perkOff = (gr.meta && gr.meta.off) || 0;
   const baseOff = 0.5, upOff = (gr.up && gr.up.off) || 0, techOff = (gr.tech && gr.tech.off) || 0, skillOff = (gr.skill && gr.skill.off) || 0;
   const effH = md.capH * md.offline;
   const haul = KEYS.map(k => {
@@ -697,7 +726,7 @@ function vStats(rt) {
     kv('Base offline rate', `${Math.round(baseOff * 100)}%`) +
     kv('Current offline rate', `${Math.round(md.offline * 100)}% <small>/ 100% max</small>`) +
     bar(md.offline) +
-    kv('Rate bonuses', `Upgrades +${Math.round(upOff * 100)}% · Tech +${Math.round(techOff * 100)}% · Skills +${Math.round(skillOff * 100)}%`) +
+    kv('Rate bonuses', `Upgrades +${Math.round(upOff * 100)}% · Tech +${Math.round(techOff * 100)}% · Skills +${Math.round(skillOff * 100)}% · Perks +${Math.round(perkOff * 100)}%`) +
     kv('Minimum away time', '1m') +
     kv('Effective full-cap time', `${+effH.toFixed(2)}h <small>of active output</small>`) +
     kv('Offline returns', S.offCount ? `${S.offCount.toLocaleString()} <small>${fmtT(S.offCounted)} / ${fmtT(S.offSec)}</small>` : '0 yet') +

@@ -85,6 +85,7 @@ function createGame(S) {
     add('meta', {all: 0.04}, S.lp);
     add('meta', {cheap: 0.05}, S.perks.cheap || 0);
     add('meta', {speed: 0.10}, S.perks.fast || 0);
+    for (const p of PERKS) if (p.eff && S.perks[p.id]) add('meta', p.eff, S.perks[p.id]);
 
     const sum = k => Object.values(groups).reduce((a, g) => a + (g[k] || 0), 0);
     const prod = k => Object.values(groups).reduce((a, g) => a * (1 + (g[k] || 0)), 1);
@@ -425,6 +426,8 @@ function createGame(S) {
       fresh.ship.engine = Math.min(3, old.ship.engine);
     }
     fresh.res.cr = 20 + 1e5 * (old.perks.seed || 0);
+    if (old.perks.stock) fresh.fac.radio = 10 * old.perks.stock;
+    if (old.perks.pads) for (const id of ['t1','t2','t3']) if (old.up[id]) fresh.up[id] = 1;
     for (const k of Object.keys(S)) delete S[k];
     Object.assign(S, fresh);
     emit('big', `A new era begins. +${g} Legacy`); return true;
@@ -609,6 +612,22 @@ const ACH = [];
   a('g1','Signal hunter','Catch 10 incoming signals',s=>s.signals>=10); a('v1','Star settler','Settle your first star system',s=>Object.keys(s.col).length>=1);
   a('v2','Seven sisters','Settle TRAPPIST-1, with its seven planets',s=>s.col.trappist); a('v3','Local Bubble','Settle 10 star systems',s=>Object.keys(s.col).length>=10);
   a('e1','Second age','Start a new era once (HQ › Legacy)',s=>s.eras>=1); a('e2','Fifth age','Start a new era 5 times',s=>s.eras>=5);
+
+  /* Secret awards: shown as ??? until earned. */
+  const x = (id, n, d, test) => ACH.push({id, n, d, test, secret:true});
+  const total = o => Object.values(o || {}).reduce((p, q) => p + q, 0);
+  x('x_tap10k','Launch fever','Press Launch 10,000 times',s=>s.taps>=10000);
+  x('x_tap100k','Worn-out button','Press Launch 100,000 times',s=>s.taps>=100000);
+  x('x_lp100','Institution','Earn 100 Legacy points in total',s=>s.lp>=100);
+  x('x_lp1000','Dynasty','Earn 1,000 Legacy points in total',s=>s.lp>=1000);
+  x('x_pay500','Heavy lifter','Deliver 500 heavy payloads',s=>(s.payloads||0)>=500);
+  x('x_sig100','Always listening','Catch 100 incoming signals',s=>s.signals>=100);
+  x('x_fac500','One-track mind','Own 500 of a single facility',s=>Object.values(s.fac).some(v=>v>=500));
+  x('x_drone500','Grey swarm','Own 500 mining drones',s=>s.drones>=500);
+  x('x_era10','Tenth age','Start a new era 10 times',s=>s.eras>=10);
+  x('x_away','Long-haul mission','Spend 30 days in total away from the game',s=>(s.offSec||0)>=30*86400);
+  x('x_skill','Polymath','Train 100 skill ranks',s=>total(s.skills)>=100);
+  x('x_perks','Nothing left to buy','Max out every Legacy perk',s=>PERKS.every(p=>(s.perks[p.id]||0)>=p.max));
 })();
 
 function fmt(n) {

@@ -13,6 +13,7 @@ Every illustration slot shows `src/img/placeholder.svg`. To add real art, put a 
 square, about 256x256) in `src/img/` named after the slot and rebuild. No code changes needed.
 
 - Facilities (20): `fac-radio`, `fac-solar`, `fac-lab`, `fac-factory`, `fac-sats`, `fac-orblab`, `fac-regolith`, `fac-icedrill`, `fac-fission`, `fac-colony`, `fac-sabatier`, `fac-marsmine`, `fac-mirror`, `fac-forge`, `fac-europa`, `fac-ganymede`, `fac-titan`, `fac-scoop`, `fac-darklab`, `fac-antifac`
+- Secret award medals (optional, default `badge`): `medal-<id>`, ids `x_...` in `src/engine.js`, e.g. `medal-x_lp1000`
 - Asteroids (11): `rock-eros`, `rock-bennu`, `rock-ryugu`, `rock-ceres`, `rock-vesta`, `rock-pallas`, `rock-hygiea`, `rock-psyche`, `rock-hektor`, `rock-chiron`, `rock-arrokoth`
 
 Keep `android/release.keystore` private and backed up: updates must be signed with the same key,
