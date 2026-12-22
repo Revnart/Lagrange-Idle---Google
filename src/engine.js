@@ -44,7 +44,7 @@ function baseUpReqMet(u, s) {
 
 function newState(now) {
   return {v:1, res:{...zeroRes(), cr:20}, run:zeroRes(), life:zeroRes(), fac:{}, up:{}, tech:{}, repeat:0,
-    drones:0, rocks:{}, ship:{engine:0}, st:{}, crew:[], recruits:0, done:{}, mis:null, ark:0, arkd:[], voy:null, col:{}, colq:{}, colSpec:{},
+    drones:0, rocks:{}, ship:{engine:0}, st:{}, crew:[], recruits:0, done:{}, mis:null, ark:0, arkd:[], voy:null, col:{}, colq:{}, colSpec:{}, links:{},
     skills:{}, skillP:{}, skillU:{}, training:null, doctrine:{}, docSwap:{},
     lp:0, lpFree:0, perks:{}, eras:0, ach:{}, taps:0, payloads:0, signals:0, offCount:0, offSec:0, offCounted:0, eraStart:0, seen:{}, pay:0, last:now, start:now, boost:0, autoAssign:true, autoPrio:'rich', ct:null};
 }
@@ -83,6 +83,10 @@ function createGame(S) {
       add('colony', {all: 0.08 * sys.planets.length * S.col[id] * colx * (1 + cq)});
       const spec = SPECS.find(x => x.id === (S.colSpec && S.colSpec[id]));
       if (spec) add('colony', spec.eff(sys), S.col[id] * colx * (1 + sp));
+    }
+    for (const l of G.links()) if (l.open) {
+      add('colony', {all: 0.03 * colx});
+      if (l.mixed) add('colony', {all: 0.03 * colx});
     }
     add('meta', {all: 0.01}, Object.keys(S.ach).length);
     add('colony', {all: 0.04}, Object.keys(S.done).length);
@@ -460,8 +464,52 @@ function createGame(S) {
   G.depart = (id, now) => {
     const sys = SYSTEMS.find(s => s.id === id), v = G.voyageInfo(sys);
     if (!G.arkReady() || S.voy || S.ship.engine < 5 || v.lv >= 5 || (sys.ly > 1000 && S.ship.engine < 6) || !G.can(v.cost)) return false;
-    pay(v.cost); S.voy = {id, start: now, end: now + v.sec * 1000}; return true;
+    pay(v.cost); S.voy = {id, start: now, end: now + v.sec * 1000, dur: v.sec * 1000, ev: {}, q: 0, min: 0}; return true;
   };
+  /* ---------- events on the way ---------- */
+  /* Events whose moment has passed, with the choice made (if any). Which two happen depends on the departure time. */
+  G.voyEvents = now => {
+    const v = S.voy;
+    if (!v || v.ret || !v.dur) return [];
+    const first = Math.floor(v.start / 1000) % VOY_EVENTS.length;
+    return VOY_EVENT_AT.map((at, i) => ({i, at: v.start + at * v.dur, ev: VOY_EVENTS[(first + i * 2) % VOY_EVENTS.length]}))
+      .filter(x => now >= x.at).map(x => ({...x, chosen: v.ev[x.i] || null}));
+  };
+  G.voyAllowed = c => {
+    const n = c.need;
+    if (!n) return true;
+    if (n.opt && ARK.some((a, i) => i < S.ark && G.arkOpt(i).id === n.opt)) return true;
+    return !!(n.roles && S.crew.some(m => n.roles.includes(m.role)));
+  };
+  G.voyCost = c => c.he3 ? {he3: c.he3 * G.voyageInfo(SYSTEMS.find(s => s.id === S.voy.id)).cost.he3} : {};
+  G.voyChoose = (i, choiceId, now) => {
+    const e = G.voyEvents(now).find(x => x.i === i);
+    const c = e && !e.chosen && e.ev.choices.find(c => c.id === choiceId);
+    if (!c || now >= S.voy.end || !G.voyAllowed(c) || !G.can(G.voyCost(c))) return false;
+    pay(G.voyCost(c));
+    S.voy.ev[i] = c.id; S.voy.q += c.q || 0; S.voy.min += c.min || 0;
+    if (c.t) S.voy.end = Math.max(now, S.voy.end + c.t * S.voy.dur);
+    return true;
+  };
+
+  /* ---------- colony network ---------- */
+  const node = id => id === 'sol' ? {id, name:'Sol', x:0, y:0, z:0} : SYSTEMS.find(s => s.id === id);
+  const PAIRS = [];
+  { const ids = ['sol', ...SYSTEMS.map(s => s.id)];
+    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+      const a = node(ids[i]), b = node(ids[j]), ly = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+      if (ly <= LINK_LY) PAIRS.push({key: a.id + '-' + b.id, a, b, ly});
+    } }
+  const settled = n => n.id === 'sol' || !!S.col[n.id];
+  G.links = () => PAIRS.filter(p => settled(p.a) && settled(p.b)).map(p => {
+    const at = (S.links || {})[p.key], sa = (S.colSpec || {})[p.a.id], sb = (S.colSpec || {})[p.b.id];
+    return {...p, at, open: at !== undefined && S.last >= at, mixed: !!(sa && sb && sa !== sb)};
+  });
+  /* A new pair starts its signal now; light needs one year per light-year */
+  const startLinks = now => {
+    for (const l of G.links()) if (l.at === undefined) (S.links = S.links || {})[l.key] = now + l.ly * VOY_SEC_PER_YEAR * 1000;
+  };
+
   /* First choice is free; changing it later costs credits */
   G.specCost = id => (S.colSpec || {})[id] ? {cr: 2.5e11 * Math.pow(6, (S.col[id] || 1) - 1)} : {};
   G.setSpec = (id, specId) => {
@@ -477,7 +525,7 @@ function createGame(S) {
     if (!G.canEra()) return false;
     const g = G.lpGain(), old = {...S};
     const fresh = newState(now);
-    for (const k of ['life','col','colq','colSpec','perks','skills','skillP','skillU','training','doctrine','ach','taps','payloads','signals','offCount','offSec','offCounted','start','seen','ct']) fresh[k] = old[k];
+    for (const k of ['life','col','colq','colSpec','links','perks','skills','skillP','skillU','training','doctrine','ach','taps','payloads','signals','offCount','offSec','offCounted','start','seen','ct']) fresh[k] = old[k];
     fresh.lp = old.lp + g; fresh.lpFree = old.lpFree + g; fresh.eras = old.eras + 1; fresh.eraStart = now; fresh.voy = null;
     if (old.perks.vet) { fresh.crew = old.crew; fresh.recruits = old.recruits; }
     if (old.perks.mind) {
@@ -521,6 +569,7 @@ function createGame(S) {
 
   /* ---------- time ---------- */
   G.resolve = now => {
+    startLinks(now);
     if (S.mis && now >= S.mis.end) {
       const m = MISSIONS.find(m => m.id === S.mis.id);
       const reward = G.missionReward(m);
@@ -530,12 +579,17 @@ function createGame(S) {
     }
     if (S.voy && !S.voy.ret && now >= S.voy.end) {
       const sys = SYSTEMS.find(s => s.id === S.voy.id);
-      const dur = Math.max(1000, S.voy.end - S.voy.start), rStart = S.voy.end;
+      const done = S.voy, dur = Math.max(1000, done.dur || done.end - done.start), rStart = done.end;
+      if (done.min) { const r = G.rates().r; for (const k of KEYS) if (r[k] > 0) gain(k, r[k] * done.min * 60); }
       S.col[sys.id] = (S.col[sys.id] || 0) + 1;
       const ark = G.arkStats(), old = (S.colq = S.colq || {})[sys.id] || [0, 0];
-      S.colq[sys.id] = [Math.max(old[0], ark.cq), Math.max(old[1], ark.sp)];
+      S.colq[sys.id] = [Math.max(old[0], ark.cq + (done.q || 0)), Math.max(old[1], ark.sp)];
       S.voy = {id: sys.id, start: rStart, end: rStart + dur, ret: true};
+      startLinks(rStart);
       emit('colony', sys.id);
+    }
+    for (const e of G.voyEvents(now)) if (!e.chosen && now < S.voy.end && !(S.voy.told || {})[e.i]) {
+      (S.voy.told = S.voy.told || {})[e.i] = 1; emit('good', `Ark: ${e.ev.n}. Decide on Map › Stars`);
     }
     if (S.voy && S.voy.ret && now >= S.voy.end) {
       const sys = SYSTEMS.find(s => s.id === S.voy.id);

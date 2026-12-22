@@ -10,9 +10,14 @@ const CONTRACTS_ON = true;
 
 /* Current version & release notes shown once after an update.
    Bump APP_VERSION and prepend a new entry in CHANGELOG for each release. */
-const APP_VERSION = '1.14.0';
+const APP_VERSION = '1.15.0';
 const GITHUB_REPO = 'Revnart/Lagrange-Idle---Google';
 const CHANGELOG = [
+  {v:'1.15.0', title:'Voyage events and colony network', items:[
+    'Two events happen on each outbound Ark voyage. Decide for extra output or a shorter flight; doing nothing is always safe.',
+    'Some choices need a certain Ark variant or crew member.',
+    'Settled systems within 12 light-years of each other (or of Sol) form trade links. A link opens after light has crossed the gap.'
+  ]},
   {v:'1.14.0', title:'Design your Ark', items:[
     'Every Ark stage now has variants. Mass sets the flight time; variants change colony output, expedition costs and speed. Built stages can be refitted.',
     'Settled star systems can specialise: mining, research, trade, gas harvest or shipyard, based on their real planets.',
