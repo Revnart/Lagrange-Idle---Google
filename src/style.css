@@ -92,6 +92,11 @@ nav button{padding:8px 0 7px;color:var(--mute);font:600 10.5px var(--head);lette
 nav button svg{display:block;margin:0 auto 3px;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
 nav button.on{color:var(--text);border-top-color:var(--acc)}
 .dot{position:absolute;top:6px;left:calc(50% + 10px);width:6px;height:6px;background:var(--acc)}
+.npct{position:absolute;top:4px;left:3px;font:600 9.5px/1 'PlexCond',var(--head);font-style:normal;letter-spacing:0;color:var(--blue);pointer-events:none;font-variant-numeric:tabular-nums}
+.npct.lab{color:var(--ok)}
+.nprog{position:absolute;left:4px;right:4px;bottom:0;height:2px;background:var(--line2);overflow:hidden;pointer-events:none}
+.nprog i{display:block;height:100%;background:var(--blue)}
+.nprog.lab i{background:var(--ok)}
 
 #dock:not(:empty){padding:8px 10px;border-top:1px solid var(--line);background:var(--bg)}
 .launch{display:block;position:relative;overflow:hidden;width:100%;height:58px;border:1px solid var(--line2);border-radius:3px;background:var(--panel2)}

@@ -330,10 +330,16 @@ function vBase(rt) {
   return h;
 }
 
+/* Shared notification dot helpers so bottom nav and sub-tabs stay in sync */
+const basesDot = () => STATIONS.some(x => G.stQuote(x.id).ok);
+const starsDot = () => G.arkReady() && !S.voy && S.ship.engine >= 5 && SYSTEMS.some(y => { const v = G.voyageInfo(y); return v.lv < 5 && (y.ly <= 1000 || S.ship.engine >= 6) && G.can(v.cost); });
+const crewDot = md => !!S.done.leo && S.crew.length < md.slots && G.can(G.recruitCost());
+const legacyDot = md => PERKS.some(p => (S.perks[p.id] || 0) < p.max && !perkWasted(p.id, md) && S.lpFree >= G.perkCost(p));
+
 /* ---------- MAP ---------- */
 function vMap() {
   const s = ui.sub.map;
-  let h = subs('map', [['mis','Missions', MISSIONS.some(m => G.missionState(m) === 'ok')], ['sol','Bases', STATIONS.some(x => G.stQuote(x.id).ok)], ['star','Stars']]);
+  let h = subs('map', [['mis','Missions', MISSIONS.some(m => G.missionState(m) === 'ok')], ['sol','Bases', basesDot()], ['star','Stars', starsDot()]]);
   if (s === 'mis') {
     if (S.mis && MISSIONS.some(x => x.id === S.mis.id)) h += `<canvas class="map flight" data-map="flight" style="aspect-ratio:5/4"></canvas><div class="d" style="margin-bottom:8px">${flightNote(S.mis.id)}</div>`;
     const shown = MISSIONS.filter(m => !m.after || S.done[m.after] || S.done[m.id]);
@@ -615,7 +621,7 @@ function achCard(a) {
 function vHQ(rt, tab = 'hq') {
   const s = ui.sub[tab], md = rt.md;
   let h = subs(tab, tab === 'sys' ? [['set','Settings'], ['stat','Stats'], ['help','Help']]
-    : [['crew','Crew', (S.crew.length < md.slots && G.can(G.recruitCost()))], ['era','Legacy'], ['ach','Goals', CONTRACTS_ON && G.ctReady()]]);
+    : [['crew','Crew', crewDot(md)], ['era','Legacy', legacyDot(md)], ['ach','Goals', CONTRACTS_ON && G.ctReady()]]);
   if (s === 'crew') {
     if (!S.done.leo) return h + '<div class="card"><div class="d">Reach Low Earth Orbit to start recruiting astronauts.</div></div>';
     const ws = G.rarityWeights(md), wtot = ws.reduce((a, b) => a + b, 0);
@@ -1322,12 +1328,17 @@ function render() {
   const arkNow = ARK[S.ark], md0 = G.mods();
   const dots = {
     base: G.upgradesAvailable().some(u => G.can(u.cost)) || droneAlert() || FAC.some(f => !S.fac[f.id] && G.zoneOpen(f.z) && G.facQuote(f.id, 1).ok),
-    map: MISSIONS.some(m => G.missionState(m) === 'ok') || STATIONS.some(x => { const q = G.stQuote(x.id); return q.ok && easy(q.cost); }) ||
-      (G.arkReady() && !S.voy && S.ship.engine >= 5 && SYSTEMS.some(y => { const v = G.voyageInfo(y); return v.lv < 5 && (y.ly <= 1000 || S.ship.engine >= 6) && G.can(v.cost); })),
+    map: MISSIONS.some(m => G.missionState(m) === 'ok') || basesDot() || starsDot(),
     ship: !!(G.engineNext() && S.tech[G.engineNext().tech] && G.can(G.engineNext().cost)) || MODULES.some(m => { const q = G.modQuote(m.id); return q.ok && easy(q.cost); }) ||
       !!(arkNow && S.done.helio && (!arkNow.tech || S.tech[arkNow.tech]) && G.can(arkNow.cost)),
     lab: Object.keys(TECH).some(id => G.techState(id) === 'ok') || (!S.training && G.skillAnyReady()),
-    hq: (S.crew.length < md0.slots && G.can(G.recruitCost())) || PERKS.some(p => (S.perks[p.id] || 0) < p.max && S.lpFree >= G.perkCost(p)) || (CONTRACTS_ON && G.ctReady())};
+    hq: crewDot(md0) || legacyDot(md0) || (CONTRACTS_ON && G.ctReady())};
+  const tNow = now();
+  const pctOf = o => o ? Math.max(0, Math.min(1, (tNow - o.start) / Math.max(1, o.end - o.start))) : null;
+  const navProg = {
+    map: pctOf(S.mis || S.voy),
+    lab: pctOf(S.training && SKILL[S.training.id] ? S.training : null)
+  };
   const inSys = ui.tab === 'sys';
   const topLeft = inSys
     ? `<button class="topback" data-a="sysback" aria-label="Back"><svg viewBox="0 0 24 24"><path d="${BACK_ICON}"/></svg><span>Back</span></button>`
@@ -1337,7 +1348,11 @@ function render() {
     `<button class="topbtn ${inSys && ui.sub.sys !== 'help' ? 'on' : ''}" data-a="gear" aria-label="Settings and Stats" title="Settings"><svg viewBox="0 0 24 24"><path d="${GEAR}"/></svg></button>` +
     `</div>`;
   paint($('#topbar'), topLeft + topRight);
-  paint($('#nav'), Object.entries(ICONS).map(([id, [n, d]]) => `<button class="${ui.tab === id ? 'on' : ''}" data-a="tab:${id}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg>${n}${dots[id] ? '<em class="dot"></em>' : ''}</button>`).join(''));
+  paint($('#nav'), Object.entries(ICONS).map(([id, [n, d]]) => {
+    const p = navProg[id];
+    const prog = p != null ? `<em class="npct ${id}">${Math.floor(p * 100)}%</em><span class="nprog ${id}"><i style="width:${(p * 100).toFixed(1)}%"></i></span>` : '';
+    return `<button class="${ui.tab === id ? 'on' : ''}" data-a="tab:${id}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg>${n}${dots[id] ? '<em class="dot"></em>' : ''}${prog}</button>`;
+  }).join(''));
   const view = $('#view'), key = ui.tab + ui.sub[ui.tab];
   // the guide goes under the sub-tab bar
   let html = VIEWS[ui.tab](rt);

@@ -10,9 +10,14 @@ const CONTRACTS_ON = true;
 
 /* Current version & release notes shown once after an update.
    Bump APP_VERSION and prepend a new entry in CHANGELOG for each release. */
-const APP_VERSION = '1.13.0';
+const APP_VERSION = '1.13.1';
 const GITHUB_REPO = 'Revnart/Lagrange-Idle---Google';
 const CHANGELOG = [
+  {v:'1.13.1', title:'Menu notifications & live progress bars', items:[
+    'HQ and Legacy notification dots now stay in sync (capped perks and locked crew berths no longer trigger alerts).',
+    'Map notification dot now matches the Bases and Stars sub-tabs.',
+    'Map and Lab nav buttons now show live progress percentages and bottom progress bars for active missions/Ark voyages and skill training.'
+  ]},
   {v:'1.13.0', title:'More Legacy perks and secret awards', items:[
     '15 new Legacy perks, grouped by what they do. Every perk shows its level and maximum.',
     '12 secret awards with medals in HQ › Goals. They stay ??? until you earn them.',

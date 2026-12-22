@@ -1,6 +1,6 @@
 {
   "name": "lagrange-idle",
-  "version": "1.13.0",
+  "version": "1.13.1",
   "private": true,
   "description": "Offline space agency idle game. Build facilities, launch missions across the solar system, and colonize nearby stars.",
   "scripts": {
