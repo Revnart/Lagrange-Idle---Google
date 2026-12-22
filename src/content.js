@@ -258,6 +258,31 @@ const ARK = [
     {id:'saver',n:'Fuel saver',m:20,fuel:0.5}]}
 ];
 
+/* Events on the outbound leg. Doing nothing is always safe: there are no losses, only extras.
+   t = change of flight time (share of the base leg), q = colony output, min = minutes of production on arrival.
+   need: stage/opt = an Ark variant, roles = a crew member of one of these roles. */
+const VOY_EVENTS = [
+  {id:'dust',n:'Dust cloud ahead',d:'Sensors show a thicker patch of interstellar dust.',choices:[
+    {id:'detour',n:'Fly around and sample it',t:0.15,min:5},
+    {id:'ram',n:'Fly through and collect',min:8,need:{opt:'thick'}}]},
+  {id:'coolant',n:'Coolant leak',d:'A radiator loop of the drive is losing coolant.',choices:[
+    {id:'stop',n:'Throttle down and rebuild the loop',t:0.10,q:0.05},
+    {id:'patch',n:'Patch it under thrust',t:-0.10,need:{roles:['eng','nuc']}}]},
+  {id:'council',n:'Ship council',d:'The waking crew is split over how to use the quiet months.',choices:[
+    {id:'school',n:'Slow down and train the settlers',t:0.15,q:0.10},
+    {id:'command',n:'Let the Commander settle it',q:0.05,need:{roles:['cmd']}}]},
+  {id:'object',n:'Uncharted object',d:'A dark body without a star crosses the path.',choices:[
+    {id:'survey',n:'Turn the dishes on it',t:0.20,min:10},
+    {id:'remote',n:'Survey it from the science deck',min:10,need:{opt:'science',roles:['sci']}}]},
+  {id:'window',n:'Shortcut in the plot',d:'New astrometry of the target allows a tighter course.',choices:[
+    {id:'burn',n:'Burn extra fuel',t:-0.20,he3:0.25},
+    {id:'thread',n:'Let the Pilot fly it',t:-0.15,need:{roles:['pil']}}]}
+];
+const VOY_EVENT_AT = [0.3, 0.65];
+
+/* Colonies (and Sol) closer than this trade with each other. A link opens after light has crossed the gap. */
+const LINK_LY = 12;
+
 /* Seconds of real time per year of one-way flight */
 const VOY_SEC_PER_YEAR = 30;
 
