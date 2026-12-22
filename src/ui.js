@@ -370,8 +370,24 @@ function vMap() {
     const sys = SYSTEMS.find(x => x.id === ui.sys);
     if (sys) h += sysCard(sys);
     h += '<h2>Known systems<span>' + Object.keys(S.col).length + ' / ' + SYSTEMS.length + ' settled</span></h2><div class="bgrid">';
-    h += SYSTEMS.map(x => `<button class="card" style="display:block;width:100%;text-align:left" data-a="sys:${x.id}"><div class="row"><div class="grow"><div class="t">${x.name}</div><div class="d">${x.ly} ly · ${x.spec} · ${x.planets.length} planet${x.planets.length > 1 ? 's' : ''}</div></div><span class="tag" style="color:${S.col[x.id] ? 'var(--ok)' : 'var(--mute)'}">${S.col[x.id] ? `Level ${S.col[x.id]} / 5` : 'Unsettled · max 5'}</span></div></button>`).join('');
+    h += SYSTEMS.map(x => `<button class="card" style="display:block;width:100%;text-align:left" data-a="sys:${x.id}"><div class="row"><div class="grow"><div class="t">${x.name}</div><div class="d">${x.ly} ly · ${x.spec} · ${x.planets.length} planet${x.planets.length > 1 ? 's' : ''}${(S.colSpec || {})[x.id] ? ' · ' + SPECS.find(p => p.id === S.colSpec[x.id]).n : ''}</div></div><span class="tag" style="color:${S.col[x.id] ? 'var(--ok)' : 'var(--mute)'}">${S.col[x.id] ? `Level ${S.col[x.id]} / 5` : 'Unsettled · max 5'}</span></div></button>`).join('');
     h += '</div>';
+  }
+  return h;
+}
+const pctText = m => `${m < 1 ? '−' : '+'}${Math.round(Math.abs(m - 1) * 100)}%`;
+const optText = o => [`mass ${o.m}`, o.cq && `colony output +${Math.round(o.cq * 100)}%`, o.sp && `specialisation +${Math.round(o.sp * 100)}%`,
+  o.exc && `expedition cost ${pctText(o.exc)}`, o.ice && `ice cost ${pctText(o.ice)}`, o.fuel && `fuel cost ${pctText(o.fuel)}`, o.t && `flight time ${pctText(o.t)}`].filter(Boolean).join(' · ');
+const SPEC_OUT = {metal:'metals', ice:'ice', sci:'science', cr:'credits', he3:'helium-3', am:'antimatter', voyage:'voyage speed'};
+function specBlock(sys) {
+  if (!S.col[sys.id]) return '';
+  const cur = (S.colSpec || {})[sys.id], colx = 1 + ((G.mods().groups.tech.colx) || 0) + ((G.mods().groups.skill.colx) || 0), sp = 1 + (((S.colq || {})[sys.id] || [0, 0])[1]);
+  const text = x => Object.entries(x.eff(sys)).map(([k, v]) => `+${Math.round(v * S.col[sys.id] * colx * sp * 100)}% ${SPEC_OUT[k]}`).join(', ');
+  let h = `<div class="t" style="margin-top:10px">Specialisation</div><div class="d">${cur ? 'Changing it costs credits.' : 'Choose one. The first choice is free.'}</div>`;
+  for (const x of SPECS) {
+    if (x.can && !x.can(sys)) continue;
+    h += x.id === cur ? `<div class="d" style="color:var(--ok);margin-top:8px">✓ ${x.n}: ${text(x)}</div>`
+      : `<div class="d" style="margin-top:8px">${text(x)} · ${x.why}</div>` + wide(`spec:${sys.id}.${x.id}`, G.can(G.specCost(sys.id)), x.n, G.specCost(sys.id));
   }
   return h;
 }
@@ -379,13 +395,13 @@ function sysCard(sys) {
   const v = G.voyageInfo(sys), lv = v.lv;
   let h = `<div class="card" style="border-color:var(--blue)"><div class="t">${sys.name}</div><div class="d">${sys.con} · ${sys.ly} light-years · ${sys.spec}</div><p class="d" style="margin:6px 0">${sys.note}</p>`;
   h += sys.planets.map(p => `<div class="d">● <b style="color:var(--text)">${p.n}</b> ${[p.m && (p.m > 100 ? (p.m / 317.8).toFixed(2) + ' Jupiter masses' : p.m + ' Earth masses'), p.r && p.r + ' Earth radii', p.p && 'year ' + (p.p > 1000 ? (p.p / 365.25).toFixed(1) + ' yr' : p.p + ' d')].filter(Boolean).join(' · ')}</div>`).join('');
-  h += `<div class="fact">Colony level ${lv} / 5 · +${8 * sys.planets.length}% all production per level.</div>`;
+  h += `<div class="fact">Colony level ${lv} / 5 · +${Math.round(8 * sys.planets.length * (1 + ((S.colq || {})[sys.id] || [0])[0]) * (1 + (G.mods().groups.tech.colx || 0) + (G.mods().groups.skill.colx || 0)))}% all production per level.</div>`;
   if (S.voy && S.voy.id === sys.id) h += bar((now() - S.voy.start) / (S.voy.end - S.voy.start)) + `<div class="d">${S.voy.ret ? 'Ark returning to Sol' : 'Ark outbound'} · ${fmtT((S.voy.end - now()) / 1000)}</div>`;
   else if (!G.arkReady()) h += '<div class="d" style="color:var(--warn);margin-top:8px">Build the Ark first (Ship › Interstellar).</div>';
   else if (S.ship.engine < 5) h += '<div class="d" style="color:var(--warn);margin-top:8px">Needs a fusion drive.</div>';
   else if (sys.ly > 1000 && S.ship.engine < 6) h += '<div class="d" style="color:var(--warn);margin-top:8px">Too far for fusion. Needs the antimatter drive.</div>';
   else if (lv < 5) h += `<div class="d" style="margin-top:6px">One-way at ${ENGINES[S.ship.engine].speed * 100}% c: ${fmt(v.years)} years · return leg takes ${fmtT(v.sec)}</div>` + wide('voy:' + sys.id, !S.voy && G.can(v.cost), S.voy ? (S.voy.ret ? 'Ark returning to Sol' : 'Ark is busy') : (lv ? 'Send reinforcements' : 'Send the Ark') + ' · ' + fmtT(v.sec) + ' each way', v.cost);
-  return h + '</div>';
+  return h + specBlock(sys) + '</div>';
 }
 
 /* ---------- SHIP ---------- */
@@ -404,10 +420,24 @@ function vShip() {
     }
     h += '</div>';
   } else {
-    h += '<div class="card"><div class="t">The Ark</div><div class="d">A generation ship to carry people to other suns. Construction opens once you reach the heliopause.</div>' + bar(S.ark / ARK.length) + `<div class="d">Stage ${S.ark} / ${ARK.length}</div></div>`;
+    const st = G.arkStats(), near = SYSTEMS[0];
+    h += `<div class="card"><div class="t">The Ark</div><div class="arkpic ${S.ark ? '' : 'ghost'}"><i class="pic art-ark-${Math.max(1, S.ark)}"></i></div>` +
+      `<div class="d">A generation ship to carry people to other suns. Construction opens once you reach the heliopause.</div>${bar(S.ark / ARK.length)}<div class="d">Stage ${S.ark} / ${ARK.length} · mass ${st.m}${S.ark < ARK.length ? ' (planned)' : ''} · colony output +${Math.round(st.cq * 100)}%${st.sp ? ` · specialisation +${Math.round(st.sp * 100)}%` : ''}</div>` +
+      (S.ship.engine >= 5 ? `<div class="d">${near.name}: ${fmtT(G.voyageInfo(near).sec)} each way</div>` : '') + '</div>';
     ARK.forEach((a, i) => {
-      const done = i < S.ark, cur = i === S.ark;
-      h += `<div class="card ${done ? 'done' : cur ? '' : 'locked'}"><div class="t">${a.n} ${done ? '✓' : ''}</div><div class="d">${a.d}</div>${cur ? (!S.done.helio ? '<div class="d" style="color:var(--warn)">Reach the heliopause first.</div>' : a.tech && !S.tech[a.tech] ? `<div class="d" style="color:var(--warn)">Needs research: ${TECH[a.tech].n}</div>` : wide('ark', G.can(a.cost), 'Construct', a.cost)) : ''}</div>`;
+      const done = i < S.ark, cur = i === S.ark, open = cur || (done && ui.arkOpen === i);
+      const blocked = !S.done.helio ? 'Reach the heliopause first.' : a.tech && !S.tech[a.tech] ? `Needs research: ${TECH[a.tech].n}` : '';
+      let body = `<div class="d">${a.d}</div>`;
+      if (done) { const o = G.arkOpt(i); body += `<div class="d" style="color:var(--text);margin-top:4px">${o.n} · ${optText(o)}</div><button class="link-btn" data-a="arkopen:${i}">${open ? 'Close' : 'Refit'}</button>`; }
+      if (cur && blocked) body += `<div class="d" style="color:var(--warn)">${blocked}</div>`;
+      if (open && !(cur && blocked)) {
+        if (done && S.voy) body += '<div class="d" style="color:var(--warn)">The Ark is away. Refit it when it is back at Sol.</div>';
+        else for (const o of a.opts) {
+          if (done && o.id === G.arkOpt(i).id) continue;
+          body += `<div class="d" style="margin-top:8px">${optText(o)}</div>` + (done ? wide(`refit:${i}.${o.id}`, G.can(G.refitCost(i)), 'Refit: ' + o.n, G.refitCost(i)) : wide('ark:' + o.id, G.can(a.cost), 'Build: ' + o.n, a.cost));
+        }
+      }
+      h += `<div class="card ${done ? 'done' : cur ? '' : 'locked'}"><div class="t">${a.n} ${done ? '✓' : ''}</div>${body}</div>`;
     });
     if (G.arkReady()) h += '<div class="card"><div class="d">The Ark is ready. Choose a destination on Map › Stars.</div></div>';
   }
@@ -1435,7 +1465,7 @@ function drain() {
       const retNote = S.voy && S.voy.ret && S.voy.id === s.id ? `<p class="d">The Ark is returning to Sol (${fmtT((S.voy.end - now()) / 1000)}) before its next launch.</p>` : '';
       buzz('done');
       if (!prefs.popups) toast(`Ark arrived at ${s.name}`, 'big');
-      else modal(`<h3>${s.name}</h3><p>The Ark has arrived, ${s.ly} light-years from home. Colony level ${S.col[s.id]}.</p><p>+${8 * s.planets.length}% all production per level</p>${lab}${retNote}`);
+      else modal(`<h3>${s.name}</h3><p>The Ark has arrived, ${s.ly} light-years from home. Colony level ${S.col[s.id]}.</p><p>+${8 * s.planets.length}% all production per level</p>${(S.colSpec || {})[s.id] ? '' : '<p class="d">Choose a specialisation in Map › Stars.</p>'}${lab}${retNote}`);
       if (prefs.nVoy) sendNotif('Lagrange Idle — Ark arrived', `${s.name} reached (colony level ${S.col[s.id]}). Returning to Sol.`, `col-${S.eras}-${s.id}-${S.col[s.id]}`);
       scheduleNotifs();
     } else if (e.type === 'arkback') {
@@ -1471,7 +1501,8 @@ const ACTIONS = {
   goskill:v => { ui.tab = 'lab'; ui.sub.lab = 'skill'; if (SKILL[v]) { ui.skBranch = SKILL[v].b; ui.skSel[SKILL[v].b] = v; } else if (v) ui.skBranch = v; },
   sys:v => { ui.sys = v; $('#view').scrollTop = 0; },
   fac:v => milestone(() => S.fac[v] || 0, () => G.buyFac(v, ui.mode)), up:v => { if (G.buyUp(v)) buzz('soft'); }, drone:() => milestone(() => S.drones, () => G.buyDrone(ui.mode)), add:v => G.assign(v, 1), rm:v => G.assign(v, -1), auto:() => G.autoFill(), aprio:v => G.setAutoPrio(v),
-  go:v => { if (G.launch(v, now())) { buzz('payload'); toast('Liftoff!'); scheduleNotifs(); } }, eng:() => { if (G.upgradeEngine()) buzz('done'); }, mod:v => G.buyMod(v), st:v => G.buildStation(v), ark:() => { if (G.buildArk()) buzz('big'); },
+  go:v => { if (G.launch(v, now())) { buzz('payload'); toast('Liftoff!'); scheduleNotifs(); } }, eng:() => { if (G.upgradeEngine()) buzz('done'); }, mod:v => G.buyMod(v), st:v => G.buildStation(v), ark:v => { if (G.buildArk(v)) buzz('big'); }, refit:v => { const [i, o] = v.split('.'); if (G.refit(+i, o)) { buzz('done'); ui.arkOpen = null; } }, arkopen:v => { ui.arkOpen = ui.arkOpen === +v ? null : +v; },
+  spec:v => { const [id, x] = v.split('.'); if (G.setSpec(id, x)) { buzz('soft'); save(); } },
   ctc:v => { const got = G.ctClaim(v); if (!got) return; buzz('signal'); toast('Contract complete: ' + Object.entries(got).slice(0, 3).map(([k, x]) => `+${fmt(x)} ${RES[k].s}`).join(' '), 'big'); save(); return true; },
   voy:v => { if (G.depart(v, now())) { buzz('big'); toast('The Ark is under way'); scheduleNotifs(); } }, res:v => { if (G.research(v)) buzz('soft'); }, rep:() => G.buyRepeat(),
   skbuy:v => { if (G.unlockSkill(v)) save(); },

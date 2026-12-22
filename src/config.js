@@ -10,9 +10,15 @@ const CONTRACTS_ON = true;
 
 /* Current version & release notes shown once after an update.
    Bump APP_VERSION and prepend a new entry in CHANGELOG for each release. */
-const APP_VERSION = '1.13.2';
+const APP_VERSION = '1.14.0';
 const GITHUB_REPO = 'Revnart/Lagrange-Idle---Google';
 const CHANGELOG = [
+  {v:'1.14.0', title:'Design your Ark', items:[
+    'Every Ark stage now has variants. Mass sets the flight time; variants change colony output, expedition costs and speed. Built stages can be refitted.',
+    'Settled star systems can specialise: mining, research, trade, gas harvest or shipyard, based on their real planets.',
+    'The Ark is now drawn stage by stage in Ship › Interstellar.',
+    'Ark voyages take longer than before. A voyage already under way keeps its time.'
+  ]},
   {v:'1.13.2', title:'Cleaner resource bar & priority layout', items:[
     'Redesigned the top resource bar into a compact, color-coded telemetry strip with short codes and inline rates.',
     'Reorganized Mining auto-assign priority buttons into a balanced two-row grid (Richest/Balanced on top, resources evenly below).',
