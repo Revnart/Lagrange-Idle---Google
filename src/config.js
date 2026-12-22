@@ -10,9 +10,14 @@ const CONTRACTS_ON = true;
 
 /* Current version & release notes shown once after an update.
    Bump APP_VERSION and prepend a new entry in CHANGELOG for each release. */
-const APP_VERSION = '1.13.1';
+const APP_VERSION = '1.13.2';
 const GITHUB_REPO = 'Revnart/Lagrange-Idle---Google';
 const CHANGELOG = [
+  {v:'1.13.2', title:'Cleaner resource bar & priority layout', items:[
+    'Redesigned the top resource bar into a compact, color-coded telemetry strip with short codes and inline rates.',
+    'Reorganized Mining auto-assign priority buttons into a balanced two-row grid (Richest/Balanced on top, resources evenly below).',
+    'Removed percentage labels from the bottom nav buttons while keeping the bottom progress bars.'
+  ]},
   {v:'1.13.1', title:'Menu notifications & live progress bars', items:[
     'HQ and Legacy notification dots now stay in sync (capped perks and locked crew berths no longer trigger alerts).',
     'Map notification dot now matches the Bases and Stars sub-tabs.',

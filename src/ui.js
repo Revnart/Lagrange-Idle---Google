@@ -243,8 +243,10 @@ function vBase(rt) {
       const openRocks = ROCKS.filter(a => S.done[a.at]);
       const prio = AUTO_PRIOS.includes(S.autoPrio) ? S.autoPrio : 'rich';
       const prioLabel = {rich:'Richest', even:'Balanced', metal:RES.metal.s, ice:RES.ice.s, sci:RES.sci.s, cr:RES.cr.s, he3:RES.he3.s};
-      const prios = ['rich', 'even', ...['metal', 'ice', 'sci', 'cr', 'he3'].filter(k => openRocks.some(a => a.y[k] > 0))];
-      const prioRow = `<div class="prio"><span class="d">Priority</span><div class="seg prio-seg">${prios.map(k => `<button class="${prio === k ? 'on' : ''}" data-a="aprio:${k}">${prioLabel[k]}</button>`).join('')}</div></div>`;
+      const prioModes = ['rich', 'even'];
+      const prioRes = ['metal', 'ice', 'sci', 'cr', 'he3'].filter(k => openRocks.some(a => a.y[k] > 0));
+      const prioBtn = k => `<button class="${prio === k ? 'on' : ''}" data-a="aprio:${k}"${RES[k] ? ` style="--pc:${rCol(k)}"` : ''}>${prioLabel[k]}</button>`;
+      const prioRow = `<div class="prio"><div class="prio-lbl">Priority</div><div class="prio-top">${prioModes.map(prioBtn).join('')}</div>${prioRes.length ? `<div class="prio-res" style="grid-template-columns:repeat(${prioRes.length},minmax(0,1fr))">${prioRes.map(prioBtn).join('')}</div>` : ''}</div>`;
       h += seg() + `<div class="card"><div class="row"><div class="n">${S.drones}</div><div class="grow"><div class="t">Mining drones</div><div class="d">${G.idle()} idle${G.idle() > 0 && freeSites === 0 ? ' (all sites full)' : ''}${nx ? ' · fleet yield ×2 at ' + nx : ''}</div><div class="d">Fleet milestones ${MILES.filter(m => S.drones >= m).length}/${MILES.length} · drone count ∞</div></div>${btn('drone', q.ok, 'Build ×' + q.n, q.cost)}</div><button class="buy wide auto ${!S.autoAssign || (G.idle() > 0 && freeSites > 0) ? 'ok' : ''}" data-a="auto"><strong>Auto-assign: <b>${S.autoAssign ? 'ON' : 'OFF'}</b> · ${prioLabel[prio]}</strong></button>${prioRow}</div><h2>Asteroid targets // Harvest logistics</h2><div class="bgrid">`;
       for (const a of ROCKS) {
         const open = S.done[a.at], n = S.rocks[a.id] || 0;
@@ -1316,7 +1318,11 @@ function render() {
   const rt = G.rates();
   const show = ['cr','metal','ice','sci','he3','am'].filter(k => k === 'cr' || k === 'sci' || S.life[k] > 0 || (k === 'metal' && S.done.leo) || (k === 'ice' && S.done.leo));
   const betaTag = BETA_ON ? [gameSpeed !== 1 && '×' + gameSpeed, G.free && 'FREE'].filter(Boolean).join(' · ') : '';
-  paint($('#res'), show.map(k => `<div class="r"><small><span style="color:${rCol(k)}">[${k === 'am' ? 'AM' : RES[k].s.toUpperCase()}]</span> <span class="rn2">${RES[k].n.toUpperCase()}</span></small><b>${fmt(S.res[k])}</b><i>+${fmtD(rt.r[k])}/s</i></div>`).join(''));
+  paint($('#res'), show.map(k => {
+    const idle = S.res[k] <= 0 && rt.r[k] <= 0;
+    const code = k === 'am' ? 'AM' : RES[k].s.toUpperCase();
+    return `<div class="r${idle ? ' zero' : ''}" title="${RES[k].n}" style="--rc:${rCol(k)}"><div class="rh"><span class="rk">${code}</span><i>+${fmtD(rt.r[k])}/s</i></div><b>${fmt(S.res[k])}</b></div>`;
+  }).join(''));
   $('#res').classList.toggle('two', show.length <= 2);
   const fly = S.mis ? `<small>Mission</small>${fmtT((S.mis.end - now()) / 1000)}`
     : S.training ? `<small>Skill</small>${fmtT((S.training.end - now()) / 1000)}` : '';
@@ -1350,7 +1356,7 @@ function render() {
   paint($('#topbar'), topLeft + topRight);
   paint($('#nav'), Object.entries(ICONS).map(([id, [n, d]]) => {
     const p = navProg[id];
-    const prog = p != null ? `<em class="npct ${id}">${Math.floor(p * 100)}%</em><span class="nprog ${id}"><i style="width:${(p * 100).toFixed(1)}%"></i></span>` : '';
+    const prog = p != null ? `<span class="nprog ${id}"><i style="width:${(p * 100).toFixed(1)}%"></i></span>` : '';
     return `<button class="${ui.tab === id ? 'on' : ''}" data-a="tab:${id}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg>${n}${dots[id] ? '<em class="dot"></em>' : ''}${prog}</button>`;
   }).join(''));
   const view = $('#view'), key = ui.tab + ui.sub[ui.tab];
