@@ -67,6 +67,10 @@ function build() {
     }
   }
 
+  /* Orbitron ships a latin subset only; other letters fall back to PlexMono */
+  const orb = fs.readFileSync(path.join(SRC, 'fonts', 'orbitron-latin-600-normal.woff2')).toString('base64');
+  faces += `@font-face{font-family:'Orbitron';font-weight:600;font-display:swap;src:url(data:font/woff2;base64,${orb}) format('woff2')}`;
+
   const css = faces + fs.readFileSync(path.join(SRC, 'style.css'), 'utf8') + artCss();
   const js = loadBundleJs();
   const iconPath = path.join(ROOT, 'android', 'res', 'mipmap-xxxhdpi', 'ic_launcher.png');

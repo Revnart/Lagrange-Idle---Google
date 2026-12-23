@@ -7,6 +7,8 @@ for fam,file,weights in (('Plex','ibm-plex-sans',(400,600)),('PlexCond','ibm-ple
         for w in weights:
             b=base64.b64encode((S/f'fonts/{file}-{sub}-{w}-normal.woff2').read_bytes()).decode()
             faces+=f"@font-face{{font-family:'{fam}';font-weight:{w};font-display:swap;src:url(data:font/woff2;base64,{b}) format('woff2');unicode-range:{rng}}}"
+# Orbitron ships a latin subset only; other letters fall back to PlexMono
+faces+=f"@font-face{{font-family:'Orbitron';font-weight:600;font-display:swap;src:url(data:font/woff2;base64,{base64.b64encode((S/'fonts/orbitron-latin-600-normal.woff2').read_bytes()).decode()}) format('woff2')}}"
 # Illustrations: src/img/<name>.(svg|png|webp|jpg) -> CSS class .art-<name>; others show placeholder.svg
 MIME={'.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg'}
 art=''

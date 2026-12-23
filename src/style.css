@@ -480,3 +480,12 @@ nav button svg{width:19px;height:19px;margin-bottom:2px}
 .slot .buy{min-width:64px}
 .filerow{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .filerow .buy.wide{margin-top:6px}
+
+/* corner ticks: top-left and bottom-right */
+.card,.panel,.kpi,.sk-insp{position:relative}
+.card::before,.card::after,.panel::before,.panel::after,.kpi::before,.kpi::after,.sk-insp::before,.sk-insp::after{content:'';position:absolute;width:8px;height:8px;border:0 solid var(--mute);pointer-events:none}
+.card::before,.panel::before,.kpi::before,.sk-insp::before{top:-1px;left:-1px;border-width:1px 0 0 1px}
+.card::after,.panel::after,.kpi::after,.sk-insp::after{right:-1px;bottom:-1px;border-width:0 1px 1px 0}
+
+/* optional Orbitron headings (Settings > Display) */
+html.orbitron h2,html.orbitron h3,html.orbitron .t,html.orbitron .fac .t,html.orbitron .ph,html.orbitron .panel .ph,html.orbitron .brand>span,html.orbitron .launch>span{font-family:'Orbitron',var(--head)}

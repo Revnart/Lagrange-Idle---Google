@@ -8,7 +8,7 @@ let panelInfo = true;
 try { panelInfo = localStorage.getItem(INFO_KEY) !== '0'; } catch (e) {}
 /* On/off choices made in ⚙ › Settings. Kept per device, outside the save file. */
 const PREF_KEY = 'lagrange.prefs.v1';
-const prefs = {haptics:true, tapBuzz:true, anim:true, stars:true, floats:true, awake:false, popups:true, welcome:true, facts:true, swipe:true, nMis:true, nVoy:true, nSkill:true};
+const prefs = {haptics:true, tapBuzz:true, anim:true, stars:true, floats:true, awake:false, popups:true, welcome:true, facts:true, swipe:true, nMis:true, nVoy:true, nSkill:true, orbitron:false};
 try { const p = JSON.parse(localStorage.getItem(PREF_KEY)) || {}; for (const k in prefs) if (typeof p[k] === 'boolean') prefs[k] = p[k]; } catch (e) {}
 /* Short, soft pulses (ms on, pause, on…). The browser ignores them on devices without a motor. */
 const BUZZ = {tap:8, soft:12, payload:[18, 60, 28], signal:[10, 50, 10], done:[20, 90, 20], big:[25, 80, 25, 80, 40]};
@@ -371,7 +371,7 @@ function vMap() {
   } else {
     if (S.voy) h += `<canvas class="map flight" data-map="voyage" style="aspect-ratio:16/9"></canvas><div class="d" style="margin-bottom:8px">${S.voy.ret ? 'Return leg to Sol: the Ark flips halfway to decelerate back into home orbit before launching again.' : 'Brachistochrone flip-and-burn: accelerates, coasts, rotates 180° at midpoint, then brakes into orbit. Returns automatically at the same transit time.'}</div>`;
     h += eventCards();
-    h += '<div class="panel"><div class="ph">Local stellar neighborhood // Equatorial projection</div><canvas class="map" data-map="stars"></canvas><div class="pf">Real stars around the Sun, seen from above the celestial equator. Rings mark 10, 20, 40 light-years (log scale). Tap a ringed star.</div></div>';
+    h += '<div class="panel"><div class="ph">Local stellar neighborhood // Equatorial projection</div><canvas class="map" data-map="stars"></canvas><div class="pf">Real stars around the Sun, seen from above the celestial equator. Rings mark 10, 20, 40 light-years (log scale). Tap a star to select it.</div></div>';
     const sys = SYSTEMS.find(x => x.id === ui.sys);
     if (sys) h += sysCard(sys);
     h += networkBlock();
@@ -1033,6 +1033,7 @@ function optionCards() {
       (prefs.haptics ? optRow('tapBuzz', 'Vibrate on every tap', 'A very light tick on each LAUNCH.') : '')) +
     card('Display',
       optRow('anim', 'Animations', 'Sliding panels, blinking signals and smooth flight scenes. Off saves battery.') +
+      optRow('orbitron', 'Orbitron headings', 'Test: sci-fi font for headings and titles.') +
       optRow('stars', 'Star background', 'The faint star field behind the panels.') +
       optRow('floats', 'Tap numbers', 'Credits floating up from the LAUNCH button.') +
       (hasNativeAwake() ? optRow('awake', 'Keep screen on', 'The screen does not sleep while the game is open. Uses more battery.') : '')) +
@@ -1045,6 +1046,7 @@ function optionCards() {
 }
 function applyPrefs() {
   document.documentElement.classList.toggle('still', !prefs.anim);
+  document.documentElement.classList.toggle('orbitron', prefs.orbitron);
   $('#stars').style.display = prefs.stars ? '' : 'none';
   if (hasNativeAwake()) try { Native.keepAwake(prefs.awake); } catch (e) {}
 }
@@ -1320,52 +1322,87 @@ function fit(cv) {
   const c = cv.getContext('2d'); c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, r.width, r.width);
   return [c, r.width];
 }
+/* Shared look of both maps: thin rings and axes, grey bodies, gold Sun, labels that never overlap. */
+const MAP_SUN = '#b8893f';
+function mapGrid(c, m, rings) {
+  const out = rings[rings.length - 1][0];
+  c.strokeStyle = TC.line; c.lineWidth = 1;
+  for (const [r] of rings) { c.beginPath(); c.arc(m, m, r, 0, 7); c.stroke(); }
+  c.beginPath(); c.moveTo(m - out, m); c.lineTo(m + out, m); c.moveTo(m, m - out - 8); c.lineTo(m, m + out + 8); c.stroke();
+  c.fillStyle = TC.mute; c.textAlign = 'left'; c.font = '9px PlexMono, monospace';
+  const boxes = [];
+  for (const [r, text] of rings) if (text) { c.fillText(text, m + 4, m - r - 3); boxes.push([m + 4, m - r - 12, c.measureText(text).width, 11]); }
+  return boxes;
+}
+function mapDot(c, x, y, r, col) { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
+/* Tries right, left, above, below. Returns null when every spot is taken (unless forced). */
+function mapLabel(c, taken, w, x, y, gap, lines, force) {
+  const sizes = lines.map(l => { c.font = l.font; return c.measureText(l.text).width; });
+  const tw = Math.max(...sizes), th = lines.length * 12;
+  const spots = [[x + gap, y - 6], [x - gap - tw, y - 6], [x - tw / 2, y - gap - th], [x - tw / 2, y + gap]];
+  const free = ([px, py]) => px >= 2 && px + tw <= w - 2 && py >= 2 && py + th <= w - 2 && !taken.some(t => px < t[0] + t[2] && px + tw > t[0] && py < t[1] + t[3] && py + th > t[1]);
+  let spot = spots.find(free);
+  if (!spot) { if (!force) return null; spot = [Math.max(2, Math.min(w - tw - 2, x + gap)), Math.max(2, y - 6)]; }
+  c.textAlign = 'left';
+  lines.forEach((l, i) => { c.font = l.font; c.fillStyle = l.col; c.fillText(l.text, spot[0], spot[1] + 9 + i * 12); });
+  taken.push([spot[0], spot[1], tw, th]);
+  return spot;
+}
+function mapRoute(c, x0, y0, x1, y1, f, col) {
+  c.strokeStyle = col; c.setLineDash([5, 4]); c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke(); c.setLineDash([]);
+  const ang = Math.atan2(y1 - y0, x1 - x0);
+  c.save(); c.translate(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f); c.rotate(ang);
+  c.fillStyle = col; c.beginPath(); c.moveTo(7, 0); c.lineTo(-5, -6); c.lineTo(-5, 6); c.closePath(); c.fill(); c.restore();
+}
 function drawSolar(cv) {
   const [c, w] = fit(cv), m = w / 2, R = a => 16 + Math.pow(a / 30.1, 0.45) * (m - 30);
   const days = (now() - Date.UTC(2000, 0, 1, 12)) / 86400e3;
-  c.font = '10px PlexMono, monospace'; c.textAlign = 'center';
-  c.fillStyle = '#d8b774'; c.beginPath(); c.arc(m, m, 6, 0, 7); c.fill();
-  c.fillStyle = TC.mute; c.globalAlpha = 0.55;
+  const ringText = mapGrid(c, m, PLANETS.map(p => [R(p.au), [1, 5.2, 30.1].includes(p.au) ? Math.round(p.au) + ' AU' : '']));
+  mapDot(c, m, m, 6, MAP_SUN);
+  c.fillStyle = TC.mute; c.globalAlpha = 0.35;
   for (let i = 0; i < 240; i++) { const a = i * 2.39996, r = R(2.2 + (i * 0.618 % 1) * 1.1); c.fillRect(m + Math.cos(a) * r, m + Math.sin(a) * r, 1, 1); }
   c.globalAlpha = 1;
+  const taken = [[m - 8, m - 8, 16, 16], ...ringText], bodies = [];
   for (const p of PLANETS) {
-    const r = R(p.au), known = p.L0 !== null;
-    c.strokeStyle = TC.line; c.beginPath(); c.arc(m, m, r, 0, 7); c.stroke();
-    if (!known) continue;
-    const a = (p.L0 + 360 * days / p.P) * Math.PI / 180, x = m + Math.cos(a) * r, y = m - Math.sin(a) * r;
-    c.fillStyle = p.c; c.beginPath(); c.arc(x, y, p.au > 5 && p.au < 10 ? 6 : 4, 0, 7); c.fill();
+    if (p.L0 === null) continue;
+    const a = (p.L0 + 360 * days / p.P) * Math.PI / 180, r = R(p.au), x = m + Math.cos(a) * r, y = m - Math.sin(a) * r;
     const base = BASES.find(b => b.body === p.n || (p.n === 'Earth' && b.body === 'Earth orbit'));
-    if (base && (S.st[base.st] || (p.n === 'Earth' && S.st.gate))) { c.strokeStyle = TC.acc; c.beginPath(); c.arc(x, y, 9, 0, 7); c.stroke(); }
-    c.fillStyle = TC.mute; c.fillText(p.n, Math.max(24, Math.min(w - 24, x)), y - 8);
+    const owned = base && (S.st[base.st] || (p.n === 'Earth' && S.st.gate));
+    mapDot(c, x, y, 4, owned ? TC.text : TC.mute);
+    if (owned) { c.strokeStyle = TC.acc; c.beginPath(); c.arc(x, y, 8, 0, 7); c.stroke(); }
+    taken.push([x - 5, y - 5, 10, 10]); bodies.push([p, x, y, owned]);
   }
-  if (S.mis) { const p = (now() - S.mis.start) / (S.mis.end - S.mis.start); c.fillStyle = TC.acc; c.textAlign = 'left'; c.fillText('▲ ' + MISSIONS.find(x => x.id === S.mis.id).n + ' ' + Math.floor(Math.min(1, p) * 100) + '%', 10, w - 10); }
+  for (const [p, x, y, owned] of bodies) mapLabel(c, taken, w, x, y, owned ? 11 : 8, [{text: p.n, font: '10px PlexMono, monospace', col: TC.text}], true);
+  if (S.mis) { const p = (now() - S.mis.start) / (S.mis.end - S.mis.start); c.font = '10px PlexMono, monospace'; c.fillStyle = TC.acc; c.textAlign = 'left'; c.fillText('▲ ' + MISSIONS.find(x => x.id === S.mis.id).n + ' ' + Math.floor(Math.min(1, p) * 100) + '%', 10, w - 10); }
 }
 const SPC = {O:'#9bb8ff',B:'#aabfff',A:'#cad7ff',F:'#f8f7ff',G:'#fff0c8',K:'#ffd2a1',M:'#ff9d7a',D:'#dfe6ff'};
+const starR = (ly, m) => Math.min(1, Math.log(1 + ly / 6) / Math.log(1 + 80 / 6)) * (m - 18);
 function starXY(s, m) {
-  const d = Math.hypot(s.x, s.y) || 1;
-  const r = Math.min(1, Math.log(1 + s.ly / 6) / Math.log(1 + 80 / 6)) * (m - 18);
+  const d = Math.hypot(s.x, s.y) || 1, r = starR(s.ly, m);
   return [m + s.x / d * r, m - s.y / d * r];
 }
 function drawStars(cv) {
   const [c, w] = fit(cv), m = w / 2;
-  c.font = '10px PlexMono, monospace'; c.textAlign = 'center';
-  for (const ly of [10, 20, 40]) { const r = Math.log(1 + ly / 6) / Math.log(1 + 80 / 6) * (m - 18); c.strokeStyle = TC.line; c.beginPath(); c.arc(m, m, r, 0, 7); c.stroke(); c.fillStyle = TC.mute; c.fillText(ly + ' ly', m, m + r - 3); }
-  for (const s of SKY) { const [x, y] = starXY({x:s[0], y:s[1], ly:Math.hypot(s[0], s[1], s[2])}, m); c.globalAlpha = 0.45; c.fillStyle = SPC[s[3]] || '#ff9d7a'; const z = Math.max(0.8, 2.6 - s[5] / 6); c.beginPath(); c.arc(x, y, z, 0, 7); c.fill(); }
-  c.globalAlpha = 1;
-  c.strokeStyle = TC.line; c.beginPath(); c.moveTo(18, m); c.lineTo(w - 18, m); c.moveTo(m, 18); c.lineTo(m, w - 18); c.stroke();
-  c.fillStyle = '#a98449'; c.beginPath(); c.arc(m, m, 5, 0, 7); c.fill(); c.fillText('SOL', m - 16, m - 8);
+  const ringText = mapGrid(c, m, [10, 20, 40].map(ly => [starR(ly, m), ly + ' ly']));
   for (const l of G.links()) {
     const [ax, ay] = l.a.id === 'sol' ? [m, m] : starXY(l.a, m), [bx, by] = l.b.id === 'sol' ? [m, m] : starXY(l.b, m);
-    c.strokeStyle = TC.ok; c.globalAlpha = l.open ? 0.7 : 0.25; c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke(); c.globalAlpha = 1;
+    c.strokeStyle = TC.ok; c.globalAlpha = l.open ? 0.6 : 0.2; c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke(); c.globalAlpha = 1;
   }
-  for (const s of SYSTEMS) {
-    const [x, y] = starXY(s, m), sel = ui.sys === s.id;
-    c.fillStyle = SPC[s.spec[0]] || '#ff9d7a'; c.beginPath(); c.arc(x, y, 3, 0, 7); c.fill();
-    c.strokeStyle = S.col[s.id] ? TC.ok : sel ? TC.acc : TC.blue; c.lineWidth = sel ? 2 : 1; c.beginPath(); c.arc(x, y, 7, 0, 7); c.stroke(); c.lineWidth = 1;
-    const target = S.voy ? S.voy.id === s.id : sel;
-    if (target) { c.strokeStyle = TC.text; c.beginPath(); c.arc(x, y, 10, 0, 7); c.moveTo(x - 15, y); c.lineTo(x - 5, y); c.moveTo(x + 5, y); c.lineTo(x + 15, y); c.moveTo(x, y - 15); c.lineTo(x, y - 5); c.moveTo(x, y + 5); c.lineTo(x, y + 15); c.stroke(); }
-    if (target || sel || S.col[s.id] || s.ly < 9) { const half = c.measureText(s.name).width / 2 + 3; c.fillStyle = TC.text; c.fillText(s.name, Math.max(half, Math.min(w - half, x)), y - (target ? 19 : 10)); }
-    if (S.voy && S.voy.id === s.id) { const p = Math.min(1, (now() - S.voy.start) / (S.voy.end - S.voy.start)), f = S.voy.ret ? 1 - p : p; c.strokeStyle = S.voy.ret ? TC.ok : TC.acc; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(m, m); c.lineTo(x, y); c.stroke(); c.setLineDash([]); c.fillStyle = S.voy.ret ? TC.ok : TC.acc; c.beginPath(); c.arc(m + (x - m) * f, m + (y - m) * f, 4, 0, 7); c.fill(); }
+  const targetId = S.voy ? S.voy.id : ui.sys, taken = [[m - 30, m - 18, 36, 24], ...ringText];
+  const stars = SYSTEMS.map(s => { const [x, y] = starXY(s, m); taken.push([x - 5, y - 5, 10, 10]); return {s, x, y, target: targetId === s.id}; });
+  if (S.voy) { const t = stars.find(o => o.target); if (t) { const p = Math.min(1, (now() - S.voy.start) / (S.voy.end - S.voy.start)); mapRoute(c, m, m, t.x, t.y, S.voy.ret ? 1 - p : p, S.voy.ret ? TC.ok : TC.mute); } }
+  mapDot(c, m, m, 6, MAP_SUN); c.font = '600 11px PlexMono, monospace'; c.fillStyle = MAP_SUN; c.textAlign = 'right'; c.fillText('SOL', m - 6, m - 8);
+  for (const {s, x, y, target} of stars) {
+    mapDot(c, x, y, 3.5, target || S.col[s.id] ? TC.text : TC.mute);
+    if (S.col[s.id]) { c.strokeStyle = TC.ok; c.beginPath(); c.arc(x, y, 6.5, 0, 7); c.stroke(); }
+    if (target) { c.strokeStyle = TC.text; c.lineWidth = 1.5; c.beginPath(); c.arc(x, y, 9, 0, 7); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { c.moveTo(x + dx * 6, y + dy * 6); c.lineTo(x + dx * 13, y + dy * 13); } c.stroke(); c.lineWidth = 1; taken.push([x - 13, y - 13, 26, 26]); }
+  }
+  /* target first, then colonies, then nearest; stars with no room stay unlabelled (tap to select) */
+  const rank = o => o.target ? 0 : S.col[o.s.id] ? 1 : 2;
+  for (const o of [...stars].sort((a, b) => rank(a) - rank(b) || a.s.ly - b.s.ly)) {
+    const lines = [{text: o.s.name, font: (o.target ? '600 11px' : '10px') + ' PlexMono, monospace', col: TC.text}];
+    if (o.target) lines.push({text: !S.voy ? 'TARGET // ' + o.s.ly + ' LY' : S.voy.ret ? 'RETURNING TO SOL' : 'TRANSIT IN PROGRESS', font: '9px PlexMono, monospace', col: TC.mute});
+    mapLabel(c, taken, w, o.x, o.y, o.target ? 16 : 9, lines, o.target);
   }
 }
 /* ---------- DOM patching ---------- */

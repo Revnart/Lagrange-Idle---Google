@@ -10,9 +10,14 @@ const CONTRACTS_ON = true;
 
 /* Current version & release notes shown once after an update.
    Bump APP_VERSION and prepend a new entry in CHANGELOG for each release. */
-const APP_VERSION = '1.16.0';
+const APP_VERSION = '1.17.0';
 const GITHUB_REPO = 'Revnart/Lagrange-Idle---Google';
 const CHANGELOG = [
+  {v:'1.17.0', title:'Clearer maps', items:[
+    'New look for the Sol system and star maps: thin rings, plain dots, labels that no longer overlap, and a clear marker for your target.',
+    'Corner ticks on panels and cards.',
+    'Optional Orbitron headings (Settings › Display), off by default.'
+  ]},
   {v:'1.16.0', title:'Training queue', items:[
     'Queue skill ranks in Lab › Skills. The next one starts by itself, also while the app is closed.',
     'Slots open as you progress: research Autonomous fleet, train Curriculum Design to rank 3, or buy the new Training syllabus Legacy perk (up to 5 slots in total).',
