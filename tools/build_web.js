@@ -8,9 +8,7 @@ const SRC = path.join(ROOT, 'src');
 const DIST = path.join(ROOT, 'dist');
 
 const FONTS = [
-  ['Plex', 'ibm-plex-sans', [400, 600]],
-  ['PlexCond', 'ibm-plex-sans-condensed', [600]],
-  ['PlexMono', 'ibm-plex-mono', [400, 600]],
+  ['CourierPrime', 'courier-prime', [400, 700]],
 ];
 const SUBSETS = [
   ['latin', 'U+0000-00FF,U+2000-206F,U+2212'],

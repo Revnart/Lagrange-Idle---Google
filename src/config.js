@@ -10,9 +10,15 @@ const CONTRACTS_ON = true;
 
 /* Current version & release notes shown once after an update.
    Bump APP_VERSION and prepend a new entry in CHANGELOG for each release. */
-const APP_VERSION = '1.17.0';
+const APP_VERSION = '1.18.0';
 const GITHUB_REPO = 'Revnart/Lagrange-Idle---Google';
 const CHANGELOG = [
+  {v:'1.18.0', title:'One consistent look', items:[
+    'New typewriter font (Courier Prime) across the game and maps.',
+    'Every box shares the same frame and corner ticks; the LAUNCH button now matches.',
+    'Orbitron option (Settings › Display) now covers the menus too.',
+    'Fixed the right branch of the skill tree being drawn too thick.'
+  ]},
   {v:'1.17.0', title:'Clearer maps', items:[
     'New look for the Sol system and star maps: thin rings, plain dots, labels that no longer overlap, and a clear marker for your target.',
     'Corner ticks on panels and cards.',

@@ -2,7 +2,7 @@
 import base64,pathlib
 R=pathlib.Path(__file__).resolve().parent.parent; S=R/'src'
 faces=''
-for fam,file,weights in (('Plex','ibm-plex-sans',(400,600)),('PlexCond','ibm-plex-sans-condensed',(600,)),('PlexMono','ibm-plex-mono',(400,600))):
+for fam,file,weights in (('CourierPrime','courier-prime',(400,700)),):
     for sub,rng in (('latin','U+0000-00FF,U+2000-206F,U+2212'),('latin-ext','U+0100-02FF,U+1E00-1EFF')):
         for w in weights:
             b=base64.b64encode((S/f'fonts/{file}-{sub}-{w}-normal.woff2').read_bytes()).decode()

@@ -6,8 +6,8 @@
 const J2000 = Date.UTC(2000, 0, 1, 12);
 const smooth = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
 const dSmooth = x => { if (x <= 0 || x >= 1) return 0; return 6 * x * (1 - x); };
-const MONO = 'PlexMono, ui-monospace, monospace';
-const HEAD = 'PlexMono, monospace';
+const MONO = 'CourierPrime, ui-monospace, monospace';
+const HEAD = 'CourierPrime, monospace';
 const DEG = Math.PI / 180;
 
 /* via = bodies used for a gravity assist; a = target distance in AU when the target is not a planet */

@@ -34,4 +34,4 @@ The game asks only for your email and its own hidden app folder on Drive; it can
 Before Google Play: build an .aab with current Android tools (target the API level Play requires),
 use your own upload key, check the name is free. Do not use NASA logos or imply endorsement.
 
-Data: HYG Database v4.1 (CC BY-SA 4.0), Open Exoplanet Catalogue (MIT). Fonts: IBM Plex Sans and IBM Plex Mono (OFL).
+Data: HYG Database v4.1 (CC BY-SA 4.0), Open Exoplanet Catalogue (MIT). Fonts: Courier Prime and Orbitron (OFL).

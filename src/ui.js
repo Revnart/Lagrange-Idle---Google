@@ -631,7 +631,7 @@ function vSkills(rt) {
   const docLabel = docId ? `Active doctrine: ${SKILL[docId].n}` : 'Choose 1 active doctrine';
   h += `<div class="sk-map">` +
     `<div class="sk-r1">${skillTile(n0, selId, docId)}</div>` +
-    `<div class="sk-fork3${m1 || m2 || m3 ? ' t' : ''}"><span class="arm l${m1 ? ' on' : ''}"></span><span class="arm r${m3 ? ' on' : ''}"></span>${v3(m1, m2, m3)}</div>` +
+    `<div class="sk-fork3${m1 || m2 || m3 ? ' t' : ''}"><span class="arm al${m1 ? ' on' : ''}"></span><span class="arm ar${m3 ? ' on' : ''}"></span>${v3(m1, m2, m3)}</div>` +
     `<div class="sk-lanes">${b.lanes.map(l => `<span>${l}</span>`).join('')}</div>` +
     `<div class="sk-r3">${skillTile(n1, selId, docId)}${skillTile(n2, selId, docId)}${skillTile(n3, selId, docId)}</div>` +
     v3(m4, m5, m6) +
@@ -1033,7 +1033,7 @@ function optionCards() {
       (prefs.haptics ? optRow('tapBuzz', 'Vibrate on every tap', 'A very light tick on each LAUNCH.') : '')) +
     card('Display',
       optRow('anim', 'Animations', 'Sliding panels, blinking signals and smooth flight scenes. Off saves battery.') +
-      optRow('orbitron', 'Orbitron headings', 'Test: sci-fi font for headings and titles.') +
+      optRow('orbitron', 'Orbitron headings', 'Test: sci-fi font for headings, titles and menus.') +
       optRow('stars', 'Star background', 'The faint star field behind the panels.') +
       optRow('floats', 'Tap numbers', 'Credits floating up from the LAUNCH button.') +
       (hasNativeAwake() ? optRow('awake', 'Keep screen on', 'The screen does not sleep while the game is open. Uses more battery.') : '')) +
@@ -1329,7 +1329,7 @@ function mapGrid(c, m, rings) {
   c.strokeStyle = TC.line; c.lineWidth = 1;
   for (const [r] of rings) { c.beginPath(); c.arc(m, m, r, 0, 7); c.stroke(); }
   c.beginPath(); c.moveTo(m - out, m); c.lineTo(m + out, m); c.moveTo(m, m - out - 8); c.lineTo(m, m + out + 8); c.stroke();
-  c.fillStyle = TC.mute; c.textAlign = 'left'; c.font = '9px PlexMono, monospace';
+  c.fillStyle = TC.mute; c.textAlign = 'left'; c.font = '9px CourierPrime, monospace';
   const boxes = [];
   for (const [r, text] of rings) if (text) { c.fillText(text, m + 4, m - r - 3); boxes.push([m + 4, m - r - 12, c.measureText(text).width, 11]); }
   return boxes;
@@ -1372,8 +1372,8 @@ function drawSolar(cv) {
     if (owned) { c.strokeStyle = TC.acc; c.beginPath(); c.arc(x, y, 8, 0, 7); c.stroke(); }
     taken.push([x - 5, y - 5, 10, 10]); bodies.push([p, x, y, owned]);
   }
-  for (const [p, x, y, owned] of bodies) mapLabel(c, taken, w, x, y, owned ? 11 : 8, [{text: p.n, font: '10px PlexMono, monospace', col: TC.text}], true);
-  if (S.mis) { const p = (now() - S.mis.start) / (S.mis.end - S.mis.start); c.font = '10px PlexMono, monospace'; c.fillStyle = TC.acc; c.textAlign = 'left'; c.fillText('▲ ' + MISSIONS.find(x => x.id === S.mis.id).n + ' ' + Math.floor(Math.min(1, p) * 100) + '%', 10, w - 10); }
+  for (const [p, x, y, owned] of bodies) mapLabel(c, taken, w, x, y, owned ? 11 : 8, [{text: p.n, font: '10px CourierPrime, monospace', col: TC.text}], true);
+  if (S.mis) { const p = (now() - S.mis.start) / (S.mis.end - S.mis.start); c.font = '10px CourierPrime, monospace'; c.fillStyle = TC.acc; c.textAlign = 'left'; c.fillText('▲ ' + MISSIONS.find(x => x.id === S.mis.id).n + ' ' + Math.floor(Math.min(1, p) * 100) + '%', 10, w - 10); }
 }
 const SPC = {O:'#9bb8ff',B:'#aabfff',A:'#cad7ff',F:'#f8f7ff',G:'#fff0c8',K:'#ffd2a1',M:'#ff9d7a',D:'#dfe6ff'};
 const starR = (ly, m) => Math.min(1, Math.log(1 + ly / 6) / Math.log(1 + 80 / 6)) * (m - 18);
@@ -1391,7 +1391,7 @@ function drawStars(cv) {
   const targetId = S.voy ? S.voy.id : ui.sys, taken = [[m - 30, m - 18, 36, 24], ...ringText];
   const stars = SYSTEMS.map(s => { const [x, y] = starXY(s, m); taken.push([x - 5, y - 5, 10, 10]); return {s, x, y, target: targetId === s.id}; });
   if (S.voy) { const t = stars.find(o => o.target); if (t) { const p = Math.min(1, (now() - S.voy.start) / (S.voy.end - S.voy.start)); mapRoute(c, m, m, t.x, t.y, S.voy.ret ? 1 - p : p, S.voy.ret ? TC.ok : TC.mute); } }
-  mapDot(c, m, m, 6, MAP_SUN); c.font = '600 11px PlexMono, monospace'; c.fillStyle = MAP_SUN; c.textAlign = 'right'; c.fillText('SOL', m - 6, m - 8);
+  mapDot(c, m, m, 6, MAP_SUN); c.font = '600 11px CourierPrime, monospace'; c.fillStyle = MAP_SUN; c.textAlign = 'right'; c.fillText('SOL', m - 6, m - 8);
   for (const {s, x, y, target} of stars) {
     mapDot(c, x, y, 3.5, target || S.col[s.id] ? TC.text : TC.mute);
     if (S.col[s.id]) { c.strokeStyle = TC.ok; c.beginPath(); c.arc(x, y, 6.5, 0, 7); c.stroke(); }
@@ -1400,8 +1400,8 @@ function drawStars(cv) {
   /* target first, then colonies, then nearest; stars with no room stay unlabelled (tap to select) */
   const rank = o => o.target ? 0 : S.col[o.s.id] ? 1 : 2;
   for (const o of [...stars].sort((a, b) => rank(a) - rank(b) || a.s.ly - b.s.ly)) {
-    const lines = [{text: o.s.name, font: (o.target ? '600 11px' : '10px') + ' PlexMono, monospace', col: TC.text}];
-    if (o.target) lines.push({text: !S.voy ? 'TARGET // ' + o.s.ly + ' LY' : S.voy.ret ? 'RETURNING TO SOL' : 'TRANSIT IN PROGRESS', font: '9px PlexMono, monospace', col: TC.mute});
+    const lines = [{text: o.s.name, font: (o.target ? '600 11px' : '10px') + ' CourierPrime, monospace', col: TC.text}];
+    if (o.target) lines.push({text: !S.voy ? 'TARGET // ' + o.s.ly + ' LY' : S.voy.ret ? 'RETURNING TO SOL' : 'TRANSIT IN PROGRESS', font: '9px CourierPrime, monospace', col: TC.mute});
     mapLabel(c, taken, w, o.x, o.y, o.target ? 16 : 9, lines, o.target);
   }
 }
