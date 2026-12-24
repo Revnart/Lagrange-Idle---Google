@@ -408,7 +408,18 @@ nav button.on{font-weight:600;color:var(--acc);background:var(--acc-bg)}
 .panel .ph{padding:8px 10px;border-bottom:1px solid var(--line2);background:var(--panel);font:600 11.5px/1.35 var(--head);text-transform:uppercase;color:var(--text)}
 .panel canvas.map{border:0;margin:0}
 .panel .pf{padding:6px 10px 8px;border-top:1px solid var(--line);font:400 10px/1.45 var(--head);color:var(--mute)}
-canvas.map{border-color:var(--line2)}
+canvas.map{border-color:var(--line2);cursor:grab;touch-action:pan-y}
+canvas.map:active{cursor:grabbing}
+html.maps-2d canvas.map{cursor:default;touch-action:pan-y}
+html.maps-2d canvas.map:active{cursor:default}
+.mapctl{display:flex;align-items:center;flex-wrap:wrap;gap:3px;padding:4px 6px;border:1px solid var(--line2);border-top:0;background:var(--panel);margin-bottom:8px;font:600 9.5px/1 var(--head);letter-spacing:.04em}
+.panel .mapctl{border-left:0;border-right:0;border-bottom:0;margin-bottom:0;border-top:1px solid var(--line)}
+.mapctl button{padding:6px 18px;border:1px solid var(--line2);border-radius:2px;background:var(--bg);color:var(--mute);min-height:40px;min-width:72px;white-space:nowrap;transition:border-color .15s,color .15s,background .15s}
+.mapctl button:hover{color:var(--text);border-color:var(--mute)}
+.mapctl button[hidden]{display:none}
+.mapctl button.on{color:var(--acc);border-color:var(--acc);background:var(--acc-bg)}
+.flight-wrap{margin-bottom:8px}
+.flight-wrap canvas.map{margin-bottom:0}
 
 
 /* compact phone sizes: smallest text 10px, descriptions 11.5px, titles 12px */

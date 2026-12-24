@@ -10,9 +10,14 @@ const CONTRACTS_ON = true;
 
 /* Current version & release notes shown once after an update.
    Bump APP_VERSION and prepend a new entry in CHANGELOG for each release. */
-const APP_VERSION = '1.19.0';
+const APP_VERSION = '1.20.0';
 const GITHUB_REPO = 'Revnart/Lagrange-Idle---Google';
 const CHANGELOG = [
+  {v:'1.20.0', title:'3D maps', items:[
+    '3D Sol system, star and flight maps. Pinch to zoom, drag with two fingers to rotate.',
+    'Sun–Earth Lagrange points on the Sol map. Zoom in on Earth to see L1 and L2.',
+    'A 2D / 3D switch and Reset under every map.',
+  ]},
   {v:'1.19.0', title:'Map zoom', items:[
     'Pinch to zoom the Sol system, star and flight maps; drag to move',
     'Double-tap a map to zoom in or return to the full view',

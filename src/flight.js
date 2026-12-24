@@ -73,15 +73,16 @@ function drawHeader(c, w, title, phase, rightTop, rightSub, phaseCol) {
   c.strokeStyle = TC.line; c.lineWidth = 1;
   c.beginPath(); c.moveTo(10, 35.5); c.lineTo(w - 10, 35.5); c.stroke();
   c.textBaseline = 'alphabetic';
-  /* everything between header and footer follows the map zoom */
+  /* viewport clip between header and footer; 3D projection handles orbit/tilt/zoom cleanly */
   const v = zoomOf(c.canvas), h = c.canvas.getBoundingClientRect().height;
   v.top = 36; v.bot = 25; zoomClamp(c.canvas, v);
   c.save(); c.beginPath(); c.rect(1, v.top, w - 2, h - v.top - v.bot); c.clip();
-  c.translate(v.x, v.y); c.scale(v.z, v.z);
 }
 function drawFooter(c, w, h, cols) {
   c.restore();
-  zoomTag(c, zoomOf(c.canvas), w - 8, h - 30);
+  const v = zoomOf(c.canvas);
+  drawViewGizmo(c, v, 24, 58, 11);
+  zoomTag(c, v, w - 8, h - 30);
   const yTop = h - 24.5;
   c.strokeStyle = TC.line; c.lineWidth = 1;
   c.beginPath(); c.moveTo(10, yTop); c.lineTo(w - 10, yTop); c.stroke();
@@ -240,106 +241,152 @@ function drawMission(cv) {
   if (!FLY[m.id]) return drawLocal(c, w, h, m, p);
   const topPad = 38, botPad = 28;
   const P = missionPlan(m.id, mis, w, h, topPad, botPad);
+  const v = zoomOf(cv);
+  const proj = mapProj(v, P.cx, P.cy, P.Rmax * 1.1);
+  const d3 = is3D();
+  const tilted = d3 && Math.abs(v.pitch) > 0.08;
   const rAu = P.inv(P.rr(p));
   const vKms = visVivaKms(rAu, P.aT, P.via.length, p);
   const elapsed = fmtElapsed(Math.max(0, p * (mis.end - mis.start)));
+
+  /* 3D world helpers: map original 2D polar coordinates (r, thDeg) + optional z */
+  const wPos = (r, thDeg, z = 0) => [Math.cos(thDeg * DEG) * r, Math.sin(thDeg * DEG) * r, z];
+  const traj3 = q => {
+    const r = P.rr(q), th = P.thE + P.sweep * P.g(q);
+    return wPos(r, th, 0); /* transfers are drawn in the ecliptic: no invented height */
+  };
+  const pTraj = q => { const [wx, wy, wz] = traj3(q); return proj(wx, wy, wz); };
 
   let activeGA = null;
   for (let k = 0; k < P.pk.length; k++) if (Math.abs(p - P.pk[k]) < 0.055) activeGA = P.via[k];
   const phase = p < 0.06 ? 'TRANS-INJECTION BURN' : activeGA ? `PERIAPSIS · ${activeGA.toUpperCase()}` : p > 0.92 ? 'TARGET APPROACH' : 'HELIOCENTRIC CRUISE';
   drawHeader(c, w, m.n, phase, `T+${elapsed}`, `FRAME: ECLIPTIC J2000`, activeGA ? TC.ok : TC.acc);
 
-  // polar coordinate graticule
+  // 3D polar coordinate graticule
   c.save();
   c.strokeStyle = TC.line; c.lineWidth = 0.75; c.globalAlpha = 0.55;
-  c.beginPath();
-  c.moveTo(P.cx - P.Rmax - 6, P.cy); c.lineTo(P.cx + P.Rmax + 6, P.cy);
-  c.moveTo(P.cx, P.cy - P.Rmax - 6); c.lineTo(P.cx, P.cy + P.Rmax + 6);
-  c.stroke();
-  // degree ticks on outer calibration ring
-  c.beginPath(); c.arc(P.cx, P.cy, P.Rmax + 2, 0, Math.PI * 2); c.stroke();
+  drawLine3D(c, proj, -P.Rmax - 6, 0, 0, P.Rmax + 6, 0, 0);
+  drawLine3D(c, proj, 0, -P.Rmax - 6, 0, 0, P.Rmax + 6, 0);
+  if (tilted) {
+    c.save(); c.setLineDash([2, 3]); c.strokeStyle = TC.acc; c.globalAlpha = 0.35;
+    drawLine3D(c, proj, 0, 0, -P.Rmax * 0.25, 0, 0, P.Rmax * 0.38);
+    c.restore();
+  }
+  drawRing3D(c, proj, P.Rmax + 2, 0, 96);
   c.beginPath();
   for (let deg = 0; deg < 360; deg += 15) {
     const a = deg * DEG, len = deg % 90 === 0 ? 5 : deg % 45 === 0 ? 3.5 : 2;
-    c.moveTo(P.cx + Math.cos(a) * (P.Rmax + 2), P.cy - Math.sin(a) * (P.Rmax + 2));
-    c.lineTo(P.cx + Math.cos(a) * (P.Rmax + 2 + len), P.cy - Math.sin(a) * (P.Rmax + 2 + len));
+    const p0 = proj(Math.cos(a) * (P.Rmax + 2), Math.sin(a) * (P.Rmax + 2), 0);
+    const p1 = proj(Math.cos(a) * (P.Rmax + 2 + len), Math.sin(a) * (P.Rmax + 2 + len), 0);
+    c.moveTo(p0[0], p0[1]); c.lineTo(p1[0], p1[1]);
   }
   c.stroke();
   c.font = `400 9px ${MONO}`; c.fillStyle = TC.mute; c.globalAlpha = 0.65;
-  c.textAlign = 'left'; c.fillText('0°', P.cx + P.Rmax + 9, P.cy + 2.5);
-  c.textAlign = 'center'; c.fillText('90°', P.cx, P.cy - P.Rmax - 9);
+  const p0d = proj(P.Rmax + 10, 0, 0), p90d = proj(0, P.Rmax + 10, 0);
+  c.textAlign = 'center'; c.fillText('0°', p0d[0], p0d[1] + 2.5); c.fillText('90°', p90d[0], p90d[1] + 2.5);
   c.globalAlpha = 1; c.restore();
 
-  // subtle main asteroid belt band (2.2–3.2 AU) if inside frame
+  // 3D main asteroid belt band (2.2–3.2 AU) if inside frame
   if (P.a0 <= 3.2 && P.Amax >= 2.2) {
     const r1 = P.R(Math.max(P.a0, 2.2)), r2 = P.R(Math.min(P.Amax, 3.2));
     if (r2 > r1 + 1) {
-      c.save(); c.fillStyle = TC.mute; c.globalAlpha = 0.28;
+      c.save(); c.fillStyle = TC.mute;
       for (let i = 0; i < 120; i++) {
         const a = i * 2.39996, rr = r1 + ((i * 0.61803) % 1) * (r2 - r1);
-        c.fillRect(P.cx + Math.cos(a) * rr, P.cy + Math.sin(a) * rr, 1, 1);
+        const z = d3 ? (((i * 0.371) % 1) - 0.5) * 8 : 0;
+        const pt = proj(Math.cos(a) * rr, Math.sin(a) * rr, z);
+        c.globalAlpha = d3 ? 0.16 + Math.max(0, Math.min(0.24, (pt[2] + P.Rmax) / (2 * P.Rmax) * 0.24)) : 0.24;
+        c.fillRect(pt[0], pt[1], 1.1, 1.1);
       }
       c.restore();
     }
   }
 
-  // planetary orbits + small AU axis ticks
+  // planetary orbits in 3D
   c.lineWidth = 0.75;
   for (const b of PLANETS) {
     if (b.L0 === null || b.au < P.a0 * 0.98 || b.au > P.Amax * 1.02) continue;
     const isT = P.tb && P.tb.n === b.n, r = P.R(b.au);
     c.strokeStyle = isT ? TC.acc : TC.line;
-    c.globalAlpha = isT ? 0.55 : 0.85;
-    c.beginPath(); c.arc(P.cx, P.cy, r, 0, Math.PI * 2); c.stroke();
+    c.globalAlpha = isT ? 0.58 : 0.85;
+    drawRing3D(c, proj, r, 0, 72);
     c.globalAlpha = 1;
   }
-  // barycentric Sun marker (precision crosshair disc, no soft cartoon glow)
+
+  // barycentric Sun marker
+  const sunP = proj(0, 0, 0);
   c.strokeStyle = '#d8b774'; c.lineWidth = 0.9;
-  c.beginPath(); c.arc(P.cx, P.cy, 5.5, 0, Math.PI * 2); c.stroke();
-  c.fillStyle = '#e6c883'; c.beginPath(); c.arc(P.cx, P.cy, 2.4, 0, Math.PI * 2); c.fill();
+  c.beginPath(); c.arc(sunP[0], sunP[1], 5.5, 0, Math.PI * 2); c.stroke();
+  c.fillStyle = '#e6c883'; c.beginPath(); c.arc(sunP[0], sunP[1], 2.4, 0, Math.PI * 2); c.fill();
   c.strokeStyle = 'rgba(230,200,131,0.45)';
   c.beginPath();
-  c.moveTo(P.cx - 8.5, P.cy); c.lineTo(P.cx - 4, P.cy); c.moveTo(P.cx + 4, P.cy); c.lineTo(P.cx + 8.5, P.cy);
-  c.moveTo(P.cx, P.cy - 8.5); c.lineTo(P.cx, P.cy - 4); c.moveTo(P.cx, P.cy + 4); c.lineTo(P.cx, P.cy + 8.5);
+  c.moveTo(sunP[0] - 8.5, sunP[1]); c.lineTo(sunP[0] - 4, sunP[1]);
+  c.moveTo(sunP[0] + 4, sunP[1]); c.lineTo(sunP[0] + 8.5, sunP[1]);
+  c.moveTo(sunP[0], sunP[1] - 8.5); c.lineTo(sunP[0], sunP[1] - 4);
+  c.moveTo(sunP[0], sunP[1] + 4); c.lineTo(sunP[0], sunP[1] + 8.5);
   c.stroke();
 
-  // radial range line from Sun to spacecraft
-  const [sx, sy] = P.pos(p);
+  // radial range line from Sun to spacecraft + ecliptic drop line
+  const [swx, swy, swz] = traj3(p);
+  const sp = proj(swx, swy, swz), sFoot = proj(swx, swy, 0);
+  const sx = sp[0], sy = sp[1];
   c.save(); c.strokeStyle = TC.mute; c.globalAlpha = 0.35; c.setLineDash([2, 3]); c.lineWidth = 0.85;
-  c.beginPath(); c.moveTo(P.cx, P.cy); c.lineTo(sx, sy); c.stroke();
+  c.beginPath(); c.moveTo(sunP[0], sunP[1]); c.lineTo(sx, sy); c.stroke();
+  if (tilted && Math.abs(swz) > 1.5) {
+    c.strokeStyle = TC.acc; c.globalAlpha = 0.45;
+    c.beginPath(); c.moveTo(sFoot[0], sFoot[1]); c.lineTo(sx, sy); c.stroke();
+  }
   c.restore();
 
-  // nominal transfer trajectory (dashed)
+  // ecliptic shadow arc of transfer trajectory when tilted
+  if (tilted) {
+    c.save(); c.strokeStyle = TC.mute; c.globalAlpha = 0.22; c.lineWidth = 0.8;
+    c.beginPath();
+    for (let i = 0; i <= 90; i++) {
+      const [wx, wy] = traj3(i / 90);
+      const pt = proj(wx, wy, 0);
+      if (i) c.lineTo(pt[0], pt[1]); else c.moveTo(pt[0], pt[1]);
+    }
+    c.stroke(); c.restore();
+  }
+
+  // nominal 3D transfer trajectory (dashed)
   c.save(); c.setLineDash([2, 3.5]); c.strokeStyle = TC.mute; c.globalAlpha = 0.55; c.lineWidth = 1;
   c.beginPath();
-  for (let i = 0; i <= 140; i++) { const [x, y] = P.pos(i / 140); i ? c.lineTo(x, y) : c.moveTo(x, y); }
+  for (let i = 0; i <= 140; i++) { const pt = pTraj(i / 140); i ? c.lineTo(pt[0], pt[1]) : c.moveTo(pt[0], pt[1]); }
   c.stroke(); c.restore();
 
-  // flown trajectory (crisp calibrated line)
+  // flown 3D trajectory (crisp calibrated line)
   c.strokeStyle = TC.acc; c.lineWidth = 1.65;
   c.beginPath();
   const n = Math.max(2, Math.ceil(p * 160));
-  for (let i = 0; i <= n; i++) { const [x, y] = P.pos(p * i / n); i ? c.lineTo(x, y) : c.moveTo(x, y); }
+  for (let i = 0; i <= n; i++) { const pt = pTraj(p * i / n); i ? c.lineTo(pt[0], pt[1]) : c.moveTo(pt[0], pt[1]); }
   c.stroke();
 
   // departure & epoch nodes
-  const [dx0, dy0] = P.pos(0);
+  const d0 = pTraj(0);
   c.strokeStyle = TC.mute; c.lineWidth = 0.9;
-  c.beginPath(); c.arc(dx0, dy0, 3, 0, Math.PI * 2); c.stroke();
+  c.beginPath(); c.arc(d0[0], d0[1], 3, 0, Math.PI * 2); c.stroke();
   for (let q = 0.25; q < p && q < 0.99; q += 0.25) {
-    const [qx, qy] = P.pos(q);
-    c.fillStyle = TC.acc; c.beginPath(); c.arc(qx, qy, 1.5, 0, Math.PI * 2); c.fill();
+    const qp = pTraj(q);
+    c.fillStyle = TC.acc; c.beginPath(); c.arc(qp[0], qp[1], 1.5, 0, Math.PI * 2); c.fill();
   }
 
-  // planets with SOI rings for gravity-assist encounters
+  // planets with SOI rings for gravity-assist encounters (depth-sorted)
   c.font = `400 9.5px ${MONO}`;
+  const bList = [];
   for (const b of PLANETS) {
     if (b.L0 === null || b.au < P.a0 * 0.98 || b.au > P.Amax * 1.02) continue;
-    const [x, y] = P.xy(P.R(b.au), P.bodyTh(b, p)), k = P.via.indexOf(b.n), isT = P.tb && P.tb.n === b.n;
-    const rad = b.au > 5 && b.au < 10 ? 3.8 : b.au > 10 ? 3.2 : 2.6;
+    const [wx, wy, wz] = wPos(P.R(b.au), P.bodyTh(b, p), 0);
+    const pt = proj(wx, wy, wz);
+    bList.push({ b, pt, k: P.via.indexOf(b.n), isT: P.tb && P.tb.n === b.n });
+  }
+  bList.sort((a, b) => a.pt[2] - b.pt[2]);
+  for (const { b, pt, k, isT } of bList) {
+    const x = pt[0], y = pt[1];
+    const rad = Math.max(2.2, (b.au > 5 && b.au < 10 ? 3.8 : b.au > 10 ? 3.2 : 2.6) * Math.min(1.5, Math.max(0.75, pt[3] / v.z)));
     if (k >= 0) {
       const d = p - P.pk[k], active = Math.abs(d) < 0.055;
-      // Hill / SOI ring
       c.save(); c.setLineDash([2, 2]); c.lineWidth = active ? 1.2 : 0.85;
       c.strokeStyle = active ? TC.ok : d > 0 ? TC.ok : TC.blue;
       c.globalAlpha = active ? 0.95 : 0.65;
@@ -349,7 +396,6 @@ function drawMission(cv) {
         c.strokeStyle = TC.ok; c.lineWidth = 0.85;
         c.beginPath(); c.arc(x, y, rad + 10.5, 0, Math.PI * 2); c.stroke();
       }
-      // tiny GA index tag
       c.textAlign = 'center'; c.fillStyle = active || d > 0 ? TC.ok : TC.blue;
       c.fillText(`GA${k + 1}`, Math.max(18, Math.min(w - 18, x)), y + rad + 15);
     }
@@ -361,32 +407,29 @@ function drawMission(cv) {
       c.moveTo(x + rad + 4, y); c.lineTo(x + rad + 9, y);
       c.stroke();
     }
-    // crisp solid disc + ring
     c.fillStyle = b.c; c.beginPath(); c.arc(x, y, rad, 0, Math.PI * 2); c.fill();
     c.strokeStyle = 'rgba(0,0,0,0.45)'; c.lineWidth = 0.7; c.stroke();
-    // non-overlapping uppercase label
     c.textAlign = 'center';
     c.fillStyle = k >= 0 || isT ? TC.text : TC.mute;
     c.fillText(b.n.toUpperCase(), Math.max(24, Math.min(w - 24, x)), y - rad - 7);
   }
   if (!P.tb) {
-    const [x, y] = P.pos(1);
+    const tp = pTraj(1);
     c.strokeStyle = TC.acc; c.lineWidth = 1;
-    c.beginPath(); c.moveTo(x, y - 5); c.lineTo(x + 5, y); c.lineTo(x, y + 5); c.lineTo(x - 5, y); c.closePath(); c.stroke();
+    c.beginPath(); c.moveTo(tp[0], tp[1] - 5); c.lineTo(tp[0] + 5, tp[1]); c.lineTo(tp[0], tp[1] + 5); c.lineTo(tp[0] - 5, tp[1]); c.closePath(); c.stroke();
     c.textAlign = 'center'; c.fillStyle = TC.text; c.font = `400 9.5px ${MONO}`;
-    c.fillText(P.f.name.toUpperCase(), Math.max(30, Math.min(w - 30, x)), y - 9);
+    c.fillText(P.f.name.toUpperCase(), Math.max(30, Math.min(w - 30, tp[0])), tp[1] - 9);
   }
 
-  // spacecraft precision marker + tangent velocity vector
-  const [ax, ay] = P.pos(Math.max(0, p - 0.005)), [bx, by] = P.pos(Math.min(1, p + 0.005));
-  craftMarker(c, sx, sy, Math.atan2(by - ay, bx - ax), 0.9, {
+  // spacecraft precision marker + projected tangent velocity vector
+  const pa = pTraj(Math.max(0, p - 0.005)), pb = pTraj(Math.min(1, p + 0.005));
+  craftMarker(c, sx, sy, Math.atan2(pb[1] - pa[1], pb[0] - pa[0]), 0.9, {
     color: TC.text,
     acc: activeGA ? TC.ok : TC.acc,
     thrust: p < 0.06 ? 1 - p / 0.06 : 0,
     vLen: 11
   });
 
-  // scale bar note near bottom-right of plot
   const assistStr = P.via.length ? P.via.map((n, k) => `${n.slice(0, 3).toUpperCase()}${p > P.pk[k] + 0.055 ? '✓' : ''}`).join(' → ') : 'DIRECT HOHMANN';
   drawFooter(c, w, h, [
     ['HELIOCENTRIC r', `${fmtAu(rAu)} AU`],
@@ -398,62 +441,90 @@ function drawMission(cv) {
 /* ---------- near-Earth telemetry profiles ---------- */
 function drawLocal(c, w, h, m, p) {
   const elapsed = fmtElapsed(Math.max(0, p * (S.mis.end - S.mis.start)));
+  const cv = c.canvas, v = zoomOf(cv);
+  const cx = w / 2, cy = 38 + (h - 66) / 2;
+  const proj = mapProj(v, cx, cy, Math.min(w, h - 66) * 0.56);
+  const d3 = d3of(v);
+  const tilted = d3 && Math.abs(v.pitch) > 0.08;
+
   if (m.id === 'karman') {
     const phase = p < 0.48 ? 'POWERED ASCENT' : p < 0.85 ? 'MECO · BALLISTIC COAST' : 'EXOSPHERIC ENTRY';
     drawHeader(c, w, m.n, phase, `T+${elapsed}`, 'PROFILE: ALTITUDE / DOWNRANGE', p < 0.48 ? TC.acc : TC.blue);
-    const padL = 36, padR = 14, padT = 48, padB = 34;
-    const pw = w - padL - padR, ph = h - padT - padB;
-    const yOf = km => padT + ph * (1 - km / 115);
-    const xOf = q => padL + pw * (0.08 + 0.84 * q);
+    const pw = w - 68, ph = h - 92;
+    const altAt = q => 100 * Math.pow(q, 1.55) * (q < 0.9 ? 1 : 1 + 0.03 * Math.sin((q - 0.9) * Math.PI * 5));
+    const wxOf = q => (q - 0.5) * pw * 0.9;
+    const wzOf = km => (km / 115 - 0.46) * ph;
+    const p3 = d3
+      ? (q, km, yOff = 0) => proj(wxOf(q), yOff, wzOf(km))
+      : (q, km) => proj(wxOf(q), wzOf(km), 0);
 
-    // atmospheric strata hairline grid
+    // 3D ground datum plane + atmospheric strata slabs
+    if (d3) {
+      const slabD = Math.min(54, pw * 0.22);
+      c.save(); c.strokeStyle = TC.line; c.lineWidth = 0.7; c.globalAlpha = 0.42;
+      for (let i = 0; i <= 4; i++) {
+        const q = i / 4, a = p3(q, 0, -slabD), b = p3(q, 0, slabD);
+        c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
+      }
+      for (const yOff of [-slabD, 0, slabD]) {
+        const a = p3(0, 0, yOff), b = p3(1, 0, yOff);
+        c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
+      }
+      c.restore();
+    }
+
+    // atmospheric altitude strata
     const layers = [[12, 'TROP'], [50, 'STRAT'], [85, 'MESO'], [100, 'KÁRMÁN']];
     c.font = `400 9px ${MONO}`;
     for (let km = 0; km <= 100; km += 20) {
-      const y = yOf(km);
-      c.strokeStyle = TC.line; c.lineWidth = 0.75; c.globalAlpha = 0.6;
-      c.beginPath(); c.moveTo(padL, y); c.lineTo(w - padR, y); c.stroke();
+      const a = p3(0, km, 0), b = p3(1, km, 0);
+      c.strokeStyle = TC.line; c.lineWidth = 0.75; c.globalAlpha = 0.55;
+      c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
       c.globalAlpha = 1; c.fillStyle = TC.mute; c.textAlign = 'right';
-      c.fillText(`${km}`, padL - 5, y + 2.5);
+      c.fillText(`${km}`, a[0] - 5, a[1] + 2.5);
     }
     for (const [km, lbl] of layers) {
-      const y = yOf(km), isK = km === 100;
-      c.save(); c.strokeStyle = isK ? TC.acc : TC.mute; c.lineWidth = isK ? 1 : 0.65;
+      const isK = km === 100;
+      const a = p3(0, km, 0), b = p3(1, km, 0);
+      c.save(); c.strokeStyle = isK ? TC.acc : TC.mute; c.lineWidth = isK ? 1.1 : 0.65;
       c.globalAlpha = isK ? 0.85 : 0.35; c.setLineDash(isK ? [4, 3] : [2, 4]);
-      c.beginPath(); c.moveTo(padL, y); c.lineTo(w - padR, y); c.stroke();
+      c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
       c.restore();
       c.textAlign = 'right'; c.fillStyle = isK ? TC.acc : TC.mute;
-      c.globalAlpha = isK ? 1 : 0.75;
-      c.fillText(isK ? '100 km · KÁRMÁN LINE' : lbl, w - padR - 2, y - 3);
-      c.globalAlpha = 1;
+      c.fillText(isK ? '100 km · KÁRMÁN' : lbl, b[0] - 2, b[1] - 3);
     }
-    // subtle ground axis
+    const g0 = p3(0, 0, 0), g1 = p3(1, 0, 0);
     c.strokeStyle = TC.blue; c.lineWidth = 1.25;
-    c.beginPath(); c.moveTo(padL, yOf(0)); c.lineTo(w - padR, yOf(0)); c.stroke();
-    // Y-axis label
-    c.save(); c.fillStyle = TC.mute; c.textAlign = 'left'; c.fillText('ALT (km)', padL, padT - 4); c.restore();
+    c.beginPath(); c.moveTo(g0[0], g0[1]); c.lineTo(g1[0], g1[1]); c.stroke();
 
-    // ballistic profile curve
-    const altAt = q => 100 * Math.pow(q, 1.55) * (q < 0.9 ? 1 : 1 + 0.03 * Math.sin((q - 0.9) * Math.PI * 5));
-    const pt = q => [xOf(q), yOf(Math.min(106, altAt(q)))];
+    // vertical drop curtain under flown curve
+    c.save(); c.strokeStyle = TC.acc; c.globalAlpha = 0.22; c.lineWidth = 0.8;
+    for (let i = 0; i <= 14; i++) {
+      const q = p * (i / 14);
+      const top = p3(q, Math.min(106, altAt(q)), 0), bot = p3(q, 0, 0);
+      c.beginPath(); c.moveTo(top[0], top[1]); c.lineTo(bot[0], bot[1]); c.stroke();
+    }
+    c.restore();
+
     // nominal dashed curve
     c.save(); c.strokeStyle = TC.mute; c.globalAlpha = 0.45; c.setLineDash([2, 3]); c.lineWidth = 1;
     c.beginPath();
-    for (let i = 0; i <= 80; i++) { const [x, y] = pt(i / 80); i ? c.lineTo(x, y) : c.moveTo(x, y); }
+    for (let i = 0; i <= 80; i++) { const q = i / 80, pt = p3(q, Math.min(106, altAt(q)), 0); i ? c.lineTo(pt[0], pt[1]) : c.moveTo(pt[0], pt[1]); }
     c.stroke(); c.restore();
+
     // flown line
     c.strokeStyle = TC.acc; c.lineWidth = 1.75;
     c.beginPath();
-    for (let i = 0; i <= 80; i++) { const [x, y] = pt(p * i / 80); i ? c.lineTo(x, y) : c.moveTo(x, y); }
+    for (let i = 0; i <= 80; i++) { const q = p * i / 80, pt = p3(q, Math.min(106, altAt(q)), 0); i ? c.lineTo(pt[0], pt[1]) : c.moveTo(pt[0], pt[1]); }
     c.stroke();
 
-    const [sx, sy] = pt(p), [nx, ny] = pt(Math.min(1, p + 0.01));
-    // live crosshair drop lines
+    const sp = p3(p, Math.min(106, altAt(p)), 0);
+    const np = p3(Math.min(1, p + 0.01), Math.min(106, altAt(Math.min(1, p + 0.01))), 0);
+    const gp = p3(p, 0, 0);
     c.save(); c.strokeStyle = TC.acc; c.globalAlpha = 0.4; c.setLineDash([2, 2]); c.lineWidth = 0.8;
-    c.beginPath(); c.moveTo(padL, sy); c.lineTo(sx, sy); c.moveTo(sx, sy); c.lineTo(sx, yOf(0)); c.stroke();
-    c.restore();
+    c.beginPath(); c.moveTo(sp[0], sp[1]); c.lineTo(gp[0], gp[1]); c.stroke(); c.restore();
+    craftMarker(c, sp[0], sp[1], Math.atan2(np[1] - sp[1], np[0] - sp[0]), 0.9, {thrust: p < 0.48 ? 1 - 0.3 * p : 0, vLen: 12});
 
-    craftMarker(c, sx, sy, Math.atan2(ny - sy, nx - sx), 0.9, {thrust: p < 0.48 ? 1 - 0.3 * p : 0, vLen: 12});
     const curAlt = Math.min(100, altAt(p)), vKms = (1.42 * (1 - 0.55 * Math.pow(p, 1.4)) * (p < 0.48 ? (0.2 + p / 0.48 * 0.8) : 1));
     const qBar = p < 0.12 ? 'LAUNCH' : p < 0.32 ? 'MAX-Q' : p < 0.48 ? 'MECO PREP' : 'COAST';
     drawFooter(c, w, h, [
@@ -469,53 +540,65 @@ function drawLocal(c, w, h, m, p) {
     const phase = p < 0.12 ? 'VERTICAL ASCENT' : p < 0.48 ? 'GRAVITY TURN · SECO PREP' : 'ORBITAL INSERTION · 400 km';
     drawHeader(c, w, m.n, phase, `T+${elapsed}`, 'INCL: 28.5° · CIRCULAR', inOrbit ? TC.ok : TC.acc);
 
-    const cx = w / 2, cy = 38 + (h - 66) / 2, maxR = Math.min(w, h - 72) * 0.44;
-    const Re = maxR * 0.62, Rk = Re * 1.12, Ro = Re * 1.38;
+    const maxR = Math.min(w, h - 72) * 0.43;
+    const Re = maxR * 0.58, Rk = Re * 1.12, Ro = Re * 1.42;
+    const incl = d3 ? 28.5 * Math.PI / 180 : 0;
+    const orb3 = (r, th) => [r * Math.cos(th), r * Math.sin(th) * Math.cos(incl), r * Math.sin(th) * Math.sin(incl)];
 
-    // faint polar crosshair
-    c.strokeStyle = TC.line; c.lineWidth = 0.75; c.globalAlpha = 0.55;
+    // equatorial reference crosshair & ring
+    c.strokeStyle = TC.line; c.lineWidth = 0.75; c.globalAlpha = 0.52;
+    drawLine3D(c, proj, -maxR * 1.1, 0, 0, maxR * 1.1, 0, 0);
+    drawLine3D(c, proj, 0, -maxR * 1.1, 0, 0, maxR * 1.1, 0);
+    drawRing3D(c, proj, Rk, 0, 64);
+    if (d3) {
+      c.save(); c.setLineDash([2, 3]); c.strokeStyle = TC.acc; c.globalAlpha = 0.35;
+      drawLine3D(c, proj, 0, 0, -Re * 1.35, 0, 0, Re * 1.45);
+      c.restore();
+    }
+
+    // true 3D wireframe Earth
+    drawSphere3D(c, proj, 0, 0, 0, Re, { fill: '#163052', stroke: TC.blue, atm: true, spin: p * 1.4 });
+
+    // 28.5° inclined target orbit ring
+    c.save(); c.setLineDash([4, 3]); c.strokeStyle = inOrbit ? TC.ok : TC.blue; c.globalAlpha = 0.75; c.lineWidth = 1;
     c.beginPath();
-    c.moveTo(cx - maxR * 1.08, cy); c.lineTo(cx + maxR * 1.08, cy);
-    c.moveTo(cx, cy - maxR * 1.08); c.lineTo(cx, cy + maxR * 1.08);
-    c.stroke(); c.globalAlpha = 1;
+    for (let i = 0; i <= 72; i++) {
+      const a = (i / 72) * Math.PI * 2;
+      const [wx, wy, wz] = orb3(Ro, a);
+      const pt = proj(wx, wy, wz);
+      i ? c.lineTo(pt[0], pt[1]) : c.moveTo(pt[0], pt[1]);
+    }
+    c.stroke(); c.restore();
 
-    // Kármán atmosphere boundary + target orbit ring
-    c.save(); c.setLineDash([2, 3]); c.strokeStyle = TC.mute; c.globalAlpha = 0.4; c.lineWidth = 0.8;
-    c.beginPath(); c.arc(cx, cy, Rk, 0, Math.PI * 2); c.stroke(); c.restore();
-    c.save(); c.setLineDash([4, 3]); c.strokeStyle = inOrbit ? TC.ok : TC.blue; c.globalAlpha = 0.65; c.lineWidth = 0.9;
-    c.beginPath(); c.arc(cx, cy, Ro, 0, Math.PI * 2); c.stroke(); c.restore();
-
-    // orbit tick marks (0/90/180/270)
+    const lblP = proj(0, Ro * Math.cos(incl) + 8, Ro * Math.sin(incl));
     c.font = `400 9px ${MONO}`; c.fillStyle = TC.mute; c.textAlign = 'center';
-    c.fillText('400 km TARGET ORBIT', cx, cy - Ro - 6);
+    c.fillText('400 km · 28.5° ORBIT', lblP[0], lblP[1] - 4);
 
-    earthDisc(c, cx, cy, Re, -Math.PI * 0.85);
-
-    const pos = q => {
+    const pos3 = q => {
       const r = Re + (Ro - Re) * smooth(q / 0.48);
-      const th = -Math.PI / 2 + 2 * Math.PI * 1.2 * q;
-      return [cx + Math.cos(th) * r, cy + Math.sin(th) * r];
+      const th = -Math.PI / 2 + 2 * Math.PI * 1.25 * q;
+      return orb3(r, th);
     };
+    const pPos = q => { const [wx, wy, wz] = pos3(q); return proj(wx, wy, wz); };
+
     // planned arc
     c.save(); c.setLineDash([2, 3]); c.strokeStyle = TC.mute; c.globalAlpha = 0.45; c.lineWidth = 1;
     c.beginPath();
-    for (let i = 0; i <= 140; i++) { const [x, y] = pos(i / 140); i ? c.lineTo(x, y) : c.moveTo(x, y); }
+    for (let i = 0; i <= 140; i++) { const pt = pPos(i / 140); i ? c.lineTo(pt[0], pt[1]) : c.moveTo(pt[0], pt[1]); }
     c.stroke(); c.restore();
     // flown arc
     c.strokeStyle = inOrbit ? TC.ok : TC.acc; c.lineWidth = 1.75;
     c.beginPath();
-    for (let i = 0; i <= 140; i++) { const [x, y] = pos(p * i / 140); i ? c.lineTo(x, y) : c.moveTo(x, y); }
+    for (let i = 0; i <= 140; i++) { const pt = pPos(p * i / 140); i ? c.lineTo(pt[0], pt[1]) : c.moveTo(pt[0], pt[1]); }
     c.stroke();
     // SECO node marker
-    const [ox, oy] = pos(0.48);
-    c.strokeStyle = TC.ok; c.lineWidth = 0.9; c.beginPath(); c.arc(ox, oy, 3, 0, Math.PI * 2); c.stroke();
+    const op = pPos(0.48);
+    c.strokeStyle = TC.ok; c.lineWidth = 0.9; c.beginPath(); c.arc(op[0], op[1], 3, 0, Math.PI * 2); c.stroke();
 
-    const [sx, sy] = pos(p), [nx, ny] = pos(Math.min(1, p + 0.008));
-    // radial altitude vector
+    const sp = pPos(p), np = pPos(Math.min(1, p + 0.008)), ctr = proj(0, 0, 0);
     c.save(); c.strokeStyle = TC.mute; c.globalAlpha = 0.4; c.setLineDash([2, 2]);
-    c.beginPath(); c.moveTo(cx, cy); c.lineTo(sx, sy); c.stroke(); c.restore();
-
-    craftMarker(c, sx, sy, Math.atan2(ny - sy, nx - sx), 0.9, {acc: inOrbit ? TC.ok : TC.acc, thrust: inOrbit ? 0 : 0.85, vLen: 12});
+    c.beginPath(); c.moveTo(ctr[0], ctr[1]); c.lineTo(sp[0], sp[1]); c.stroke(); c.restore();
+    craftMarker(c, sp[0], sp[1], Math.atan2(np[1] - sp[1], np[0] - sp[0]), 0.9, {acc: inOrbit ? TC.ok : TC.acc, thrust: inOrbit ? 0 : 0.85, vLen: 12});
 
     const curAlt = 400 * smooth(p / 0.48);
     const vOrb = inOrbit ? 7.67 : 0.4 + 7.27 * smooth(p / 0.48);
@@ -527,54 +610,69 @@ function drawLocal(c, w, h, m, p) {
     return;
   }
 
-  // Moon: rotating-frame Earth–Moon figure-8 free-return trajectory (Apollo-style)
+  // Moon: 3D rotating-frame Earth–Moon figure-8 free-return trajectory
   const fly = p > 0.43 && p < 0.57;
   const phase = p < 0.08 ? 'TRANS-LUNAR INJECTION' : fly ? 'PERILUNE · FAR SIDE' : p < 0.43 ? 'CISLUNAR OUTBOUND' : 'TRANS-EARTH RETURN';
   drawHeader(c, w, m.n, phase, `T+${elapsed}`, 'FRAME: EARTH–MOON ROTATING', fly ? TC.ok : TC.acc);
 
-  const ex = w * 0.16, ey = 38 + (h - 66) * 0.5, Re = Math.min(w, h) * 0.068;
-  const mx = w * 0.78, my = ey, Rm = Math.max(6, Re * 0.34), ra = Rm * 2.55;
-  const emDist = mx - ex;
-  const l1x = ex + emDist * 0.849;
-  const xc = ex + emDist * 0.74;
+  const emDist = w * 0.58;
+  const ex = -emDist * 0.5, mx = emDist * 0.5;
+  const Re = Math.min(w, h) * 0.072;
+  const Rm = Math.max(6, Re * 0.36), ra = Rm * 2.55;
+  const l1x = ex + emDist * 0.849, xc = ex + emDist * 0.74;
 
   // baseline axis & distance ticks
   c.strokeStyle = TC.line; c.lineWidth = 0.75; c.globalAlpha = 0.65;
-  c.beginPath(); c.moveTo(ex, ey); c.lineTo(mx + ra + 16, ey); c.stroke();
+  drawLine3D(c, proj, ex - Re * 2, 0, 0, mx + ra + 16, 0, 0);
   for (let i = 1; i <= 3; i++) {
     const tx = ex + emDist * (i / 4);
-    c.beginPath(); c.moveTo(tx, ey - 3); c.lineTo(tx, ey + 3); c.stroke();
+    drawLine3D(c, proj, tx, -4, 0, tx, 4, 0);
   }
   c.globalAlpha = 1;
-  // lunar orbit arc + Hill sphere (SOI)
-  c.save(); c.setLineDash([2, 4]); c.strokeStyle = TC.line; c.lineWidth = 0.85;
-  c.beginPath(); c.arc(ex, ey, emDist, -0.78, 0.78); c.stroke(); c.restore();
-  c.save(); c.setLineDash([2, 2]); c.strokeStyle = fly ? TC.ok : TC.blue; c.globalAlpha = 0.55; c.lineWidth = 0.85;
-  c.beginPath(); c.arc(mx, my, Rm * 3.5, 0, Math.PI * 2); c.stroke(); c.restore();
+
+  // Moon Hill sphere ring(s)
+  c.save(); c.setLineDash([2, 2]); c.strokeStyle = fly ? TC.ok : TC.blue; c.globalAlpha = 0.42; c.lineWidth = 0.8;
+  const hR = Rm * 3.5;
+  const hPlanes = d3 ? [[0, 1], [1, 0.7]] : [[0, 1]];
+  for (const [plane, colA] of hPlanes) {
+    c.beginPath();
+    for (let i = 0; i <= 40; i++) {
+      const a = (i / 40) * Math.PI * 2;
+      const pt = plane === 0
+        ? proj(mx + Math.cos(a) * hR, Math.sin(a) * hR, 0)
+        : proj(mx + Math.cos(a) * hR, 0, Math.sin(a) * hR);
+      i ? c.lineTo(pt[0], pt[1]) : c.moveTo(pt[0], pt[1]);
+    }
+    c.globalAlpha = 0.45 * colA; c.stroke();
+  }
+  c.restore();
 
   // L1 Lagrange crosshair marker
+  const l1p = proj(l1x, 0, 0);
   c.strokeStyle = TC.gold || '#c9ab6b'; c.lineWidth = 0.8;
-  c.beginPath(); c.moveTo(l1x - 3.5, ey); c.lineTo(l1x + 3.5, ey); c.moveTo(l1x, ey - 3.5); c.lineTo(l1x, ey + 3.5); c.stroke();
+  c.beginPath(); c.moveTo(l1p[0] - 4, l1p[1]); c.lineTo(l1p[0] + 4, l1p[1]); c.moveTo(l1p[0], l1p[1] - 4); c.lineTo(l1p[0], l1p[1] + 4); c.stroke();
   c.font = `400 9px ${MONO}`; c.fillStyle = TC.mute; c.textAlign = 'center';
-  c.fillText('L1', l1x, ey - 7);
+  c.fillText('L1', l1p[0], l1p[1] - 7);
 
-  earthDisc(c, ex, ey, Re, 0);
-  moonDisc(c, mx, my, Rm);
-  c.fillStyle = TC.mute; c.font = `400 9px ${MONO}`;
-  c.fillText('EARTH', ex, ey + Re + 12);
-  c.fillText('MOON', mx, my - Rm * 3.5 - 10);
+  // Depth-sorted 3D Earth & Moon spheres
+  const eC = proj(ex, 0, 0), mC = proj(mx, 0, 0);
+  const drawE = () => {
+    const ep = drawSphere3D(c, proj, ex, 0, 0, Re, { fill: '#163052', stroke: TC.blue, atm: true, spin: p * 1.1 });
+    c.fillStyle = TC.mute; c.font = `400 9px ${MONO}`; c.textAlign = 'center';
+    c.fillText('EARTH', ep[0], ep[1] + Re * ep[3] + 12);
+  };
+  const drawM = () => {
+    const mp = drawSphere3D(c, proj, mx, 0, 0, Rm, { fill: '#6c717a', stroke: TC.mute, gridCol: 'rgba(220,226,235,0.22)' });
+    c.fillStyle = TC.mute; c.font = `400 9px ${MONO}`; c.textAlign = 'center';
+    c.fillText('MOON', mp[0], mp[1] - Rm * mp[3] - 12);
+  };
+  if (eC[2] <= mC[2]) { drawE(); drawM(); } else { drawM(); drawE(); }
 
-  // C1-smooth symmetric figure-8: prograde departure (below), crosses axis near L1, retrograde far-side perilune, returns (above)
-  const A0 = [ex + Re * 0.72, ey + Re * 0.69];
-  const A1 = [ex + emDist * 0.28, ey + emDist * 0.34];
-  const A2 = [ex + emDist * 0.59, ey + emDist * 0.24];
-  const X  = [xc, ey];
-  const tx = X[0] - A2[0], ty = X[1] - A2[1];
-  const k  = 0.55;
-  const B1 = [X[0] + k * tx, X[1] + k * ty];
-  const B2 = [mx + ra, ey - ra * 1.15];
-  const PP = [mx + ra, ey];
-  const mir = P => [P[0], 2 * ey - P[1]];
+  // 3D figure-8 free-return trajectory
+  const A0 = [ex + Re * 0.72, -Re * 0.69], A1 = [ex + emDist * 0.28, -emDist * 0.34], A2 = [ex + emDist * 0.59, -emDist * 0.24];
+  const X = [xc, 0], tx = X[0] - A2[0], ty = X[1] - A2[1], k = 0.55;
+  const B1 = [X[0] + k * tx, X[1] + k * ty], B2 = [mx + ra, ra * 1.15], PP = [mx + ra, 0];
+  const mir = P => [P[0], -P[1]];
   const cub = (q, P0, P1, P2, P3) => {
     const u = 1 - q, u2 = u * u, q2 = q * q;
     return [
@@ -582,34 +680,42 @@ function drawLocal(c, w, h, m, p) {
       u2 * u * P0[1] + 3 * u2 * q * P1[1] + 3 * u * q2 * P2[1] + q2 * q * P3[1]
     ];
   };
-  // non-uniform timing: fast near Earth, slows near L1 crossing & climbs toward Moon, wraps perilune cleanly
-  const pos = q => q < 0.36 ? cub(q / 0.36, A0, A1, A2, X)
-    : q < 0.5 ? cub((q - 0.36) / 0.14, X, B1, B2, PP)
-    : q < 0.64 ? cub((q - 0.5) / 0.14, PP, mir(B2), mir(B1), X)
-    : cub((q - 0.64) / 0.36, X, mir(A2), mir(A1), mir(A0));
+  const pos3 = q => {
+    const [wx, wy] = q < 0.36 ? cub(q / 0.36, A0, A1, A2, X)
+      : q < 0.5 ? cub((q - 0.36) / 0.14, X, B1, B2, PP)
+      : q < 0.64 ? cub((q - 0.5) / 0.14, PP, mir(B2), mir(B1), X)
+      : cub((q - 0.64) / 0.36, X, mir(A2), mir(A1), mir(A0));
+    const wz = 0; /* drawn in the Earth–Moon plane */
+    return [wx, wy, wz];
+  };
+  const pPos = q => { const [wx, wy, wz] = pos3(q); return proj(wx, wy, wz); };
 
-  // dashed nominal figure-8 free-return trajectory
+  if (tilted) {
+    c.save(); c.strokeStyle = TC.mute; c.globalAlpha = 0.2; c.lineWidth = 0.7;
+    c.beginPath();
+    for (let i = 0; i <= 120; i++) { const [wx, wy] = pos3(i / 120), pt = proj(wx, wy, 0); i ? c.lineTo(pt[0], pt[1]) : c.moveTo(pt[0], pt[1]); }
+    c.stroke(); c.restore();
+  }
   c.save(); c.setLineDash([2, 3]); c.strokeStyle = TC.mute; c.globalAlpha = 0.5; c.lineWidth = 1;
   c.beginPath();
-  for (let i = 0; i <= 220; i++) { const [x, y] = pos(i / 220); i ? c.lineTo(x, y) : c.moveTo(x, y); }
+  for (let i = 0; i <= 200; i++) { const pt = pPos(i / 200); i ? c.lineTo(pt[0], pt[1]) : c.moveTo(pt[0], pt[1]); }
   c.stroke(); c.restore();
-  // flown curve
+
   c.strokeStyle = fly ? TC.ok : TC.acc; c.lineWidth = 1.65;
   c.beginPath();
-  for (let i = 0; i <= 220; i++) { const [x, y] = pos(p * i / 220); i ? c.lineTo(x, y) : c.moveTo(x, y); }
+  for (let i = 0; i <= 200; i++) { const pt = pPos(p * i / 200); i ? c.lineTo(pt[0], pt[1]) : c.moveTo(pt[0], pt[1]); }
   c.stroke();
 
-  // subtle crossing & perilune reference dots
-  c.strokeStyle = TC.mute; c.globalAlpha = 0.7; c.lineWidth = 0.8;
-  c.beginPath(); c.arc(PP[0], PP[1], 2.2, 0, Math.PI * 2); c.stroke();
-  c.globalAlpha = 1;
+  const pp = pPos(0.5);
+  c.strokeStyle = TC.mute; c.globalAlpha = 0.75; c.lineWidth = 0.8;
+  c.beginPath(); c.arc(pp[0], pp[1], 2.2, 0, Math.PI * 2); c.stroke(); c.globalAlpha = 1;
   c.font = `400 8.5px ${MONO}`; c.fillStyle = TC.mute; c.textAlign = 'left';
-  c.fillText('PERILUNE', PP[0] + 4.5, PP[1] + 2.5);
+  c.fillText('PERILUNE', pp[0] + 4.5, pp[1] + 2.5);
 
-  const [sx, sy] = pos(p), [x1, y1] = pos(Math.max(0, p - 0.005)), [x2, y2] = pos(Math.min(1, p + 0.005));
-  craftMarker(c, sx, sy, Math.atan2(y2 - y1, x2 - x1), 0.9, {acc: fly ? TC.ok : TC.acc, thrust: p < 0.08 ? 1 - p / 0.08 : 0, vLen: 12});
+  const [swx, swy, swz] = pos3(p), sp = proj(swx, swy, swz), p1 = pPos(Math.max(0, p - 0.005)), p2 = pPos(Math.min(1, p + 0.005));
+  craftMarker(c, sp[0], sp[1], Math.atan2(p2[1] - p1[1], p2[0] - p1[0]), 0.9, {acc: fly ? TC.ok : TC.acc, thrust: p < 0.08 ? 1 - p / 0.08 : 0, vLen: 12});
 
-  const distFrac = Math.hypot(sx - ex, sy - ey) / emDist;
+  const distFrac = Math.hypot(swx - ex, swy, swz) / emDist;
   const distKm = Math.round(384400 * distFrac);
   const vKms = fly ? 2.48 : Math.max(0.88, 10.9 * Math.pow(Math.max(0.08, 1 - 0.85 * Math.min(1, distFrac)), 0.72));
   drawFooter(c, w, h, [
@@ -702,52 +808,94 @@ function drawVoyage(cv) {
   const route = isRet ? `${sys.name} → SOL` : `SOL → ${sys.name}`;
   drawHeader(c, w, route, `${isRet ? 'LEG 2/2 · ' : 'LEG 1/2 · '}${phase}`, `β = ${beta.toFixed(4)} c`, `γ = ${gamma.toFixed(4)} · T+${elapsed}`, phaseCol);
 
-  // Upper viewport: astrometric flight corridor
+  // Upper viewport: 3D astrometric flight corridor (rotatable & zoomable)
+  const zc = zoomOf(cv);
   const topY = 38, corH = Math.round((h - 66) * 0.52), cy = topY + corH * 0.52;
-  const xL = 34, xR = w - 34;
+  const halfLen = (w - 68) * 0.5;
+  const proj = mapProj(zc, w / 2, cy, halfLen * 1.15);
 
-  // subtle astrometric starfield (parallax matches leg direction)
+  const d3 = is3D();
+  // 3D starfield parallax around flight axis
   const parDir = isRet ? -1 : 1;
   c.save(); c.beginPath(); c.rect(10, topY, w - 20, corH); c.clip();
   for (const s of FB_BG) {
-    const sx = 10 + ((((s.x - parDir * d * 0.08 * s.z) % 1) + 1) % 1) * (w - 20);
-    const sy = topY + s.y * corH;
-    c.globalAlpha = 0.14 + 0.32 * s.z;
+    const ux = ((((s.x - parDir * d * 0.08 * s.z) % 1) + 1) % 1 - 0.5) * halfLen * 2.3;
+    const uy = (s.y - 0.5) * corH * 1.25;
+    const uz = d3 ? (s.z - 0.6) * corH * 1.05 : 0;
+    const pt = proj(ux, uy, uz);
+    c.globalAlpha = 0.14 + 0.34 * s.z;
     c.fillStyle = TC.star1;
-    c.fillRect(sx, sy, 1, 1);
+    c.fillRect(pt[0], pt[1], 1.1, 1.1);
   }
-  c.restore();
 
-  // galactic distance baseline + ticks
-  c.strokeStyle = TC.line; c.lineWidth = 0.85;
-  c.beginPath(); c.moveTo(xL, cy); c.lineTo(xR, cy); c.stroke();
-  for (let i = 0; i <= 5; i++) {
-    const tx = xL + (xR - xL) * (i / 5);
-    c.beginPath(); c.moveTo(tx, cy - 3); c.lineTo(tx, cy + 3); c.stroke();
+  // perpendicular 3D corridor gate rings along the Sol → Target axis
+  if (d3) {
+    c.strokeStyle = TC.line; c.lineWidth = 0.7;
+    for (let i = 0; i <= 5; i++) {
+      const gx = -halfLen + (halfLen * 2) * (i / 5);
+      c.globalAlpha = i === 0 || i === 5 ? 0.55 : 0.25;
+      c.beginPath();
+      const rGate = corH * 0.26;
+      for (let j = 0; j <= 24; j++) {
+        const a = (j / 24) * Math.PI * 2;
+        const pt = proj(gx, Math.cos(a) * rGate, Math.sin(a) * rGate);
+        j ? c.lineTo(pt[0], pt[1]) : c.moveTo(pt[0], pt[1]);
+      }
+      c.stroke();
+    }
   }
+  c.globalAlpha = 1;
+
+  // galactic distance baseline axis
+  const solP = proj(-halfLen, 0, 0), dstP = proj(halfLen, 0, 0);
+  c.strokeStyle = TC.line; c.lineWidth = 0.9;
+  c.beginPath(); c.moveTo(solP[0], solP[1]); c.lineTo(dstP[0], dstP[1]); c.stroke();
+
   // covered distance segment along leg direction
-  const frac = isRet ? 0.86 - 0.72 * d : 0.14 + 0.72 * d;
-  const shipX = xL + (xR - xL) * frac;
-  c.strokeStyle = legCol; c.lineWidth = 1.25; c.globalAlpha = 0.55;
-  c.beginPath(); c.moveTo(isRet ? xR : xL, cy); c.lineTo(shipX, cy); c.stroke(); c.globalAlpha = 1;
+  const frac = isRet ? 0.72 - 1.44 * d : -0.72 + 1.44 * d;
+  const shipWX = frac * halfLen;
+  const shipP = proj(shipWX, 0, 0);
+  c.strokeStyle = legCol; c.lineWidth = 1.4; c.globalAlpha = 0.7;
+  const startP = isRet ? dstP : solP;
+  c.beginPath(); c.moveTo(startP[0], startP[1]); c.lineTo(shipP[0], shipP[1]); c.stroke(); c.globalAlpha = 1;
 
-  // origin & target star crosshair symbols
-  c.fillStyle = '#e6c883'; c.beginPath(); c.arc(xL, cy, 2.8, 0, Math.PI * 2); c.fill();
-  c.strokeStyle = '#e6c883'; c.lineWidth = 0.8; c.beginPath(); c.arc(xL, cy, 6, 0, Math.PI * 2); c.stroke();
+  // origin & target star markers
+  c.fillStyle = '#e6c883'; c.beginPath(); c.arc(solP[0], solP[1], 3, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = '#e6c883'; c.lineWidth = 0.85; c.beginPath(); c.arc(solP[0], solP[1], 6.5, 0, Math.PI * 2); c.stroke();
   const tCol = SPC[sys.spec[0]] || '#ff9d7a';
-  c.fillStyle = tCol; c.beginPath(); c.arc(xR, cy, 3.2, 0, Math.PI * 2); c.fill();
-  c.strokeStyle = tCol; c.lineWidth = 0.8; c.beginPath(); c.arc(xR, cy, 7, 0, Math.PI * 2); c.stroke();
+  c.fillStyle = tCol; c.beginPath(); c.arc(dstP[0], dstP[1], 3.4, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = tCol; c.lineWidth = 0.85; c.beginPath(); c.arc(dstP[0], dstP[1], 7.5, 0, Math.PI * 2); c.stroke();
 
   c.font = `400 9px ${MONO}`; c.fillStyle = TC.mute;
-  c.textAlign = 'center'; c.fillText('SOL', xL, cy + 16);
-  c.fillText(`${sys.spec}`, xR, cy + 16);
+  c.textAlign = 'center'; c.fillText('SOL', solP[0], solP[1] + 17);
+  c.fillText(`${sys.spec}`, dstP[0], dstP[1] + 17);
+
+  // 3D gyroscopic gimbal ring around the Ark (single crisp ring in flat 2D)
+  if (d3) {
+    const gimR = 20;
+    c.strokeStyle = flipping ? '#e0a84a' : TC.line; c.lineWidth = 0.8; c.globalAlpha = flipping ? 0.75 : 0.55;
+    for (let mode = 0; mode < 2; mode++) {
+      c.beginPath();
+      for (let j = 0; j <= 28; j++) {
+        const a = (j / 28) * Math.PI * 2;
+        const pt = mode === 0
+          ? proj(shipWX + Math.cos(a) * gimR, Math.sin(a) * gimR, 0)
+          : proj(shipWX + Math.cos(a) * gimR, 0, Math.sin(a) * gimR);
+        j ? c.lineTo(pt[0], pt[1]) : c.moveTo(pt[0], pt[1]);
+      }
+      c.stroke();
+    }
+    c.globalAlpha = 1;
+  }
 
   // attitude angle: outbound 0° -> 180°, return 180° -> 0°
   const baseAng = isRet ? Math.PI : 0;
   const ang = isRet ? Math.PI * (1 - flip) : Math.PI * flip;
-  arkVector(c, shipX, cy, ang, 0.92, burning ? Math.max(0.3, sp) : 0, retro, legCol, flipping, baseAng);
+  const axisAng = Math.atan2(dstP[1] - solP[1], dstP[0] - solP[0]);
+  arkVector(c, shipP[0], shipP[1], ang + axisAng, 0.92, burning ? Math.max(0.3, sp) : 0, retro, legCol, flipping, baseAng + axisAng);
   c.textAlign = 'center'; c.font = `400 9px ${MONO}`; c.fillStyle = phaseCol;
-  c.fillText(`ATT ${Math.round(ang * 180 / Math.PI)}°`, shipX, cy - 27);
+  c.fillText(`ATT ${Math.round(ang * 180 / Math.PI)}°`, shipP[0], shipP[1] - 27);
+  c.restore();
 
   // Lower viewport: live kinematic graph β(t) & acceleration profile a(t)
   const gT = topY + corH + 6, gH = h - 30 - gT, gL = 34, gR = w - 14, gW = gR - gL;
