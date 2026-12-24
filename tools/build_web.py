@@ -15,7 +15,7 @@ art=''
 for f in sorted((p for p in (S/'img').iterdir() if p.suffix in MIME), key=lambda p:(p.stem!='placeholder',p.name)):
     sel='.pic' if f.stem=='placeholder' else f'.pic.art-{f.stem}'
     art+=f"{sel}{{background-image:url(data:{MIME[f.suffix]};base64,{base64.b64encode(f.read_bytes()).decode()})}}"
-js='\n'.join((S/f).read_text() for f in ('config.js','data.js','content.js','engine.js','guide.js','cloud.js','flight.js','zoom.js','ui.js'))
+js='\n'.join((S/f).read_text() for f in ('config.js','data.js','content.js','engine.js','guide.js','cloud.js','flight.js','sky.js','zoom.js','ui.js'))
 assert '</script' not in js
 icon=f"data:image/png;base64,{base64.b64encode((R/'android/res/mipmap-xxxhdpi/ic_launcher.png').read_bytes()).decode()}"
 h=(S/'index.html').read_text().replace('/*ICON*/',icon).replace('/*CSS*/',faces+(S/'style.css').read_text()+art).replace('/*JS*/',js)

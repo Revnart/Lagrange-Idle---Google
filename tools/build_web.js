@@ -22,6 +22,7 @@ const SCRIPTS = [
   'guide.js',
   'cloud.js',
   'flight.js',
+  'sky.js',
   'zoom.js',
   'ui.js',
 ];

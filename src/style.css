@@ -502,3 +502,15 @@ html.orbitron nav button{font-size:9.5px}
 html.orbitron .sub button span{font-size:10px}
 html.orbitron .brand>span{font-size:clamp(11px,3.3vw,15px)}
 html.orbitron .sub-br button{font-size:9px;letter-spacing:0}
+
+.skybar{border-top:1px solid var(--line);padding:8px}
+.skybar .row{display:flex;align-items:center;gap:6px}
+.skybar b{flex:1;font-size:12px}
+.skybar button{min-height:36px;padding:4px 9px;border:1px solid var(--line2);border-radius:2px;background:var(--bg);color:var(--mute);font-size:11px;white-space:nowrap}
+.skybar input{width:100%;margin:10px 0 2px;accent-color:var(--acc);height:28px}
+button.art.rock{padding:0;cursor:pointer}
+.rockbig{width:200px;height:200px;margin:0 auto 4px}
+.facts{margin:8px 0;text-align:left}
+.facts div{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid var(--line)}
+.facts span{color:var(--mute)}
+.facts b{text-align:right}

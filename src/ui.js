@@ -255,7 +255,7 @@ function vBase(rt) {
       for (const a of ROCKS) {
         const open = S.done[a.at], n = S.rocks[a.id] || 0;
         const y = Object.entries(a.y).map(([k, v]) => `${fmt(v * rt.md.mult[k] * rt.md.mine * G.droneMult() * rt.grid)} ${RES[k].s}`).join(', ');
-        h += `<div class="card rockrow ${open ? '' : 'locked'}"><div class="rg"><div class="art rock"><i class="pic art-rock-${a.id}"></i></div><div class="ri"><div class="t">${a.n}</div><div class="d">${a.t}<br>${a.km} km · ${a.au} AU</div></div><div class="d d-out">${open ? y + ' /s per drone' : 'Reach ' + MISSIONS.find(m => m.id === a.at).n}</div>${open ? `<div class="stepper"><button class="icon-btn" data-a="rm:${a.id}">−</button><div class="n">${n}<div class="d">/${G.slots(a)}</div></div><button class="icon-btn" data-a="add:${a.id}">+</button></div>` : ''}</div></div>`;
+        h += `<div class="card rockrow ${open ? '' : 'locked'}"><div class="rg"><button type="button" class="art rock" data-a="rock:${a.id}" aria-label="About ${a.n}"><i class="pic art-rock-${a.id}"></i></button><div class="ri"><div class="t">${a.n}</div><div class="d">${a.t}<br>${a.km} km · ${a.au} AU</div></div><div class="d d-out">${open ? y + ' /s per drone' : 'Reach ' + MISSIONS.find(m => m.id === a.at).n}</div>${open ? `<div class="stepper"><button class="icon-btn" data-a="rm:${a.id}">−</button><div class="n">${n}<div class="d">/${G.slots(a)}</div></div><button class="icon-btn" data-a="add:${a.id}">+</button></div>` : ''}</div></div>`;
       }
       h += '</div>';
     }
@@ -347,7 +347,7 @@ function vMap() {
   const s = ui.sub.map;
   let h = subs('map', [['mis','Missions', MISSIONS.some(m => G.missionState(m) === 'ok')], ['sol','Bases', basesDot()], ['star','Stars', starsDot()]]);
   if (s === 'mis') {
-    if (S.mis && MISSIONS.some(x => x.id === S.mis.id)) h += `<div class="flight-wrap"><canvas class="map flight" data-map="flight" style="aspect-ratio:5/4"></canvas>${mapCtlBar('flight')}</div><div class="d" style="margin-bottom:8px">${flightNote(S.mis.id)}</div>`;
+    if (S.mis && MISSIONS.some(x => x.id === S.mis.id)) h += `<div class="flight-wrap"><canvas class="map flight" data-map="flight" style="aspect-ratio:5/4"></canvas>${mapCtlBar('flight')}</div><div class="d" style="margin-bottom:8px">${flightNote(S.mis.id)}${shipDelay()}</div>`;
     const shown = MISSIONS.filter(m => !m.after || S.done[m.after] || S.done[m.id]);
     h += `<h2>Destinations<span>${Object.keys(S.done).length} / ${MISSIONS.length} reached</span></h2>`;
     for (const m of [...shown].reverse()) {
@@ -357,15 +357,15 @@ function vMap() {
       else if (st === 'engine') foot = `<div class="reward">Reward: ${+G.rewardMinutes(m).toFixed(1)} min of production, +4% all output</div><div class="d" style="color:var(--warn);margin-top:6px">Needs engine: ${ENGINES[m.eng].n} (Ship tab)</div>`;
       else if (st !== 'done') foot = `<div class="reward">Reward: ${+G.rewardMinutes(m).toFixed(1)} min of production, +4% all output<br>${gotHTML(G.missionReward(m))}</div>` + wide('go:' + m.id, st === 'ok', st === 'busy' ? 'Another mission in flight' : 'Launch · ' + fmtT(G.missionTime(m)), m.cost);
       else foot = `<div class="fact">${m.fact}</div>`;
-      h += `<div class="card ${st === 'done' ? 'done' : ''}"><div class="row"><div class="grow"><div class="t">${m.n}</div><div class="d">${m.sub} · real flight: ${m.real}</div></div>${st === 'done' ? '<span class="tag" style="color:var(--ok)">Reached</span>' : ''}</div>${foot}</div>`;
+      h += `<div class="card ${st === 'done' ? 'done' : ''}"><div class="row"><div class="grow"><div class="t">${m.n}</div><div class="d">${m.sub} · real flight: ${m.real}${missionLight(m.id, now()) === null ? '' : '<br>Light delay today: ' + fmtLight(missionLight(m.id, now()))}</div></div>${st === 'done' ? '<span class="tag" style="color:var(--ok)">Reached</span>' : ''}</div>${foot}</div>`;
     }
   } else if (s === 'sol') {
-    h += `<div class="panel"><div class="ph">Sol system // ${prefs.maps3d ? '3D live ephemeris' : 'Live ephemeris'}</div><canvas class="map" data-map="solar"></canvas>${mapCtlBar('solar')}<div class="pf">Planets are where they are today, on their real orbit tilts. ${prefs.maps3d ? 'Pinch to zoom, drag with two fingers to rotate.' : 'Pinch to zoom.'} A ring marks an outpost. ✕ marks the Sun–Earth Lagrange points; zoom in on Earth for L1 and L2, 1.5 million km away (not to scale).</div></div>`;
+    h += `<div class="panel"><div class="ph">Sol system // ${prefs.maps3d ? '3D live ephemeris' : 'Live ephemeris'}</div><canvas class="map" data-map="solar"></canvas>${mapCtlBar('solar')}<div class="skybar"><div class="row"><b id="skydate" class="grow">${skyLabel()}</b><button type="button" data-a="sky:-30" aria-label="30 days earlier">−30 d</button><button type="button" data-a="sky:30" aria-label="30 days later">+30 d</button><button type="button" data-a="sky:0">Today</button></div><input type="range" id="skyrange" min="${-SKY_RANGE}" max="${SKY_RANGE}" step="1" value="${skyDays}" aria-label="Date shown on the map"></div><div class="pf">Real planet positions for the date shown. Tap a planet for its card. ${prefs.maps3d ? 'Pinch to zoom, drag with two fingers to rotate.' : 'Pinch to zoom.'} A ring marks an outpost. ✕ marks the Sun–Earth Lagrange points; zoom in on Earth for L1 and L2, 1.5 million km away (not to scale).</div></div>`;
     const isOpen = b => S.done[STATIONS.find(s => s.id === b.st).at] ? 0 : 1;
     h += '<div class="bgrid">';
     for (const b of [...BASES].sort((a, b) => isOpen(a) - isOpen(b))) {
       const x = STATIONS.find(s => s.id === b.st), q = G.stQuote(x.id), open = S.done[x.at];
-      h += `<div class="card ${open ? '' : 'locked'}"><div class="row"><div class="grow"><div class="t">${x.n}</div><div class="d">${b.body} · ${b.au} AU · light ${fmtT(b.au * 499)}</div></div><span class="tag">${q.lv} / ${x.mods.length}</span></div><div class="d d-out" style="color:var(--ok)">${open ? x.txt : 'Reach ' + MISSIONS.find(m => m.id === x.at).n + ' to build here'}</div>${segBar(q.lv, x.mods.length)}${q.lv ? `<div class="d d-desc">Built: ${x.mods.slice(0, q.lv).join(', ')}</div>` : ''}${open && !q.max ? wide('st:' + x.id, q.ok, 'Build ' + x.mods[q.lv], q.cost) : ''}</div>`;
+      h += `<div class="card ${open ? '' : 'locked'}" id="b-${x.id}"><div class="row"><div class="grow"><div class="t">${x.n}</div><div class="d">${b.body} · ${b.au} AU from Sun<br>Light from Earth ${fmtLight(lightFromEarth(b.body, now()))}</div></div><span class="tag">${q.lv} / ${x.mods.length}</span></div><div class="d d-out" style="color:var(--ok)">${open ? x.txt : 'Reach ' + MISSIONS.find(m => m.id === x.at).n + ' to build here'}</div>${segBar(q.lv, x.mods.length)}${q.lv ? `<div class="d d-desc">Built: ${x.mods.slice(0, q.lv).join(', ')}</div>` : ''}${open && !q.max ? wide('st:' + x.id, q.ok, 'Build ' + x.mods[q.lv], q.cost) : ''}</div>`;
     }
     h += '</div>';
   } else {
@@ -419,7 +419,7 @@ function specBlock(sys) {
 }
 function sysCard(sys) {
   const v = G.voyageInfo(sys), lv = v.lv;
-  let h = `<div class="card" style="border-color:var(--blue)"><div class="t">${sys.name}</div><div class="d">${sys.con} · ${sys.ly} light-years · ${sys.spec}</div><p class="d" style="margin:6px 0">${sys.note}</p>`;
+  let h = `<div class="card" style="border-color:var(--blue)"><div class="t">${sys.name}</div><div class="d">${sys.con} · ${sys.ly} light-years · ${sys.spec}<br>A message there and back takes ${(2 * sys.ly).toFixed(1)} years</div><p class="d" style="margin:6px 0">${sys.note}</p>`;
   h += sys.planets.map(p => `<div class="d">● <b style="color:var(--text)">${p.n}</b> ${[p.m && (p.m > 100 ? (p.m / 317.8).toFixed(2) + ' Jupiter masses' : p.m + ' Earth masses'), p.r && p.r + ' Earth radii', p.p && 'year ' + (p.p > 1000 ? (p.p / 365.25).toFixed(1) + ' yr' : p.p + ' d')].filter(Boolean).join(' · ')}</div>`).join('');
   h += `<div class="fact">Colony level ${lv} / 5 · +${Math.round(8 * sys.planets.length * (1 + ((S.colq || {})[sys.id] || [0])[0]) * (1 + (G.mods().groups.tech.colx || 0) + (G.mods().groups.skill.colx || 0)))}% all production per level.</div>`;
   if (S.voy && S.voy.id === sys.id) h += bar((now() - S.voy.start) / (S.voy.end - S.voy.start)) + `<div class="d">${S.voy.ret ? 'Ark returning to Sol' : 'Ark outbound'} · ${fmtT((S.voy.end - now()) / 1000)}</div>`;
@@ -1319,16 +1319,6 @@ const PLANETS = [ /* L0: mean longitude at J2000 (deg), period in days, inc: inc
   {n:'Uranus',au:19.2,c:'#8fd8d8',L0:313.23,P:30688.5,inc:0.77,node:74.0,yr:'84 yr',info:'tipped on its side'},
   {n:'Neptune',au:30.1,c:'#5577ee',L0:304.88,P:60182,inc:1.77,node:131.8,yr:'165 yr',info:'found by calculation, 1846'},
 ];
-function planetPos3D(p, r, angRad) {
-  /* True orbital inclinations, no exaggeration */
-  const inc = (p.inc || 0) * Math.PI / 180;
-  const node = (p.node || 0) * Math.PI / 180;
-  const u = angRad - node;
-  const x = r * (Math.cos(node) * Math.cos(u) - Math.sin(node) * Math.sin(u) * Math.cos(inc));
-  const y = r * (Math.sin(node) * Math.cos(u) + Math.cos(node) * Math.sin(u) * Math.cos(inc));
-  const z = r * Math.sin(u) * Math.sin(inc);
-  return [x, y, z];
-}
 function fit(cv) {
   const r = cv.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1), w = Math.round(r.width * d);
   if (cv.width !== w) { cv.width = w; cv.height = w; }
@@ -1401,6 +1391,18 @@ function drawLagrange(c, proj, r, earth, v, taken, w, sunP) {
     if (x > -4 && x < w + 4 && y > -4 && y < w + 4) mapLabel(c, taken, w, x, y, 6, [{text: n, font: '9px CourierPrime, monospace', col: TC.acc}], v.z >= 2.5);
   }
 }
+/* Date shown on the Sol map: today plus the slider offset. */
+let skyDays = 0;
+const SKY_RANGE = 1826; /* five years each way */
+const skyTime = () => now() + skyDays * DAY_MS;
+const skyLabel = () => new Date(skyTime()).toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'numeric'}) + (skyDays ? '' : ' · today');
+function setSkyDays(d) {
+  skyDays = Math.max(-SKY_RANGE, Math.min(SKY_RANGE, Math.round(d)));
+  const label = $('#skydate'), range = $('#skyrange'), cv = $('canvas[data-map=solar]');
+  if (label) label.textContent = skyLabel();
+  if (range && +range.value !== skyDays) range.value = skyDays;
+  if (cv) drawSolar(cv);
+}
 function drawSolar(cv) {
   const [c, w] = fit(cv), m = w / 2, v = zoomOf(cv);
   v.top = 0; v.bot = 0;
@@ -1408,33 +1410,29 @@ function drawSolar(cv) {
   const R = a => 16 + Math.pow(a / 30.1, 0.45) * (m - 30);
   const maxR = R(30.1);
   const inView = (x, y) => x > -6 && x < w + 6 && y > -6 && y < w + 6;
-  const days = (now() - Date.UTC(2000, 0, 1, 12)) / 86400e3;
+  const ms = skyTime();
   const tilted = is3D() && Math.abs(v.pitch) > 0.08;
+  /* real direction from the Sun, distance compressed so every orbit fits */
+  const place = ([x, y, z]) => { const d = Math.hypot(x, y, z) || 1, k = R(d) / d; return [x * k, y * k, z * k]; };
 
-  /* 3D reference ecliptic grid rings */
   c.strokeStyle = TC.line; c.lineWidth = 0.85;
-  const ringDefs = PLANETS.map(p => [R(p.au), [1, 5.2, 30.1].includes(p.au) ? Math.round(p.au) + ' AU' : '']);
-  const ringText = mapGrid3D(c, proj, ringDefs, maxR, tilted ? maxR * 0.42 : 0);
+  const ringText = mapGrid3D(c, proj, [1, 5.2, 30.1].map(au => [R(au), Math.round(au) + ' AU']), maxR, tilted ? maxR * 0.42 : 0);
 
-  /* Inclined planetary orbital ellipses (drawn subtly when tilted) */
-  if (tilted) {
-    c.save(); c.lineWidth = 0.7;
-    for (const p of PLANETS) {
-      if (!p.inc || p.L0 === null) continue;
-      const r = R(p.au);
-      c.strokeStyle = p.c; c.globalAlpha = 0.16;
-      c.beginPath();
-      for (let i = 0; i <= 64; i++) {
-        const [ox, oy, oz] = planetPos3D(p, r, (i / 64) * Math.PI * 2);
-        const pt = proj(ox, oy, oz);
-        if (i) c.lineTo(pt[0], pt[1]); else c.moveTo(pt[0], pt[1]);
-      }
-      c.stroke();
+  /* orbits */
+  c.save(); c.lineWidth = 0.8;
+  for (const p of PLANETS) {
+    const o = elementsAt(p.n, ms);
+    c.strokeStyle = p.c; c.globalAlpha = 0.28;
+    c.beginPath();
+    for (let i = 0; i <= 96; i++) {
+      const pt = proj(...place(orbitPoint(o, i / 96 * Math.PI * 2)));
+      if (i) c.lineTo(pt[0], pt[1]); else c.moveTo(pt[0], pt[1]);
     }
-    c.restore();
+    c.stroke();
   }
+  c.restore();
 
-  /* 3D toroidal main asteroid belt (2.2–3.2 AU) */
+  /* main asteroid belt (2.2–3.2 AU), decorative */
   c.fillStyle = TC.mute;
   for (let i = 0; i < 240; i++) {
     const a = i * 2.39996, r = R(2.2 + (i * 0.618 % 1) * 1.1);
@@ -1446,23 +1444,19 @@ function drawSolar(cv) {
   }
   c.globalAlpha = 1;
 
-  /* Collect Sun + planets for proper depth-sorted rendering */
   const sunP = proj(0, 0, 0);
-  const items = [{ kind: 'sun', pt: sunP, d: sunP[2] }];
+  const items = [{kind: 'sun', pt: sunP, d: sunP[2]}];
   const bodies = [];
   for (const p of PLANETS) {
-    if (p.L0 === null) continue;
-    const a = (p.L0 + 360 * days / p.P) * Math.PI / 180, r = R(p.au);
-    const [wx, wy, wz] = planetPos3D(p, r, a);
-    const pt = proj(wx, wy, wz);
-    const foot = proj(wx, wy, 0);
-    const base = BASES.find(b => b.body === p.n || (p.n === 'Earth' && b.body === 'Earth orbit'));
-    const owned = base && (S.st[base.st] || (p.n === 'Earth' && S.st.gate));
-    items.push({ kind: 'planet', p, wx, wy, wz, pt, foot, owned, d: pt[2] });
+    const [wx, wy, wz] = place(planetXYZ(p.n, ms));
+    const pt = proj(wx, wy, wz), foot = proj(wx, wy, 0);
+    const owned = BASES.some(b => (b.body === p.n || (p.n === 'Earth' && b.body === 'Earth orbit')) && (S.st[b.st] || (p.n === 'Earth' && S.st.gate)));
+    items.push({kind: 'planet', p, wx, wy, wz, pt, foot, owned, d: pt[2]});
   }
   items.sort((a, b) => a.d - b.d);
 
   const taken = [[sunP[0] - 8, sunP[1] - 8, 16, 16], ...ringText];
+  cv.hits = [];
   for (const it of items) {
     if (it.kind === 'sun') {
       const sr = Math.max(4, Math.min(9.5, 5.8 * Math.min(1.8, Math.pow(v.z, 0.3))));
@@ -1470,7 +1464,7 @@ function drawSolar(cv) {
       c.beginPath(); c.arc(it.pt[0], it.pt[1], sr + 3.2, 0, Math.PI * 2); c.stroke();
       mapDot(c, it.pt[0], it.pt[1], sr, MAP_SUN);
     } else {
-      const { p, wx, wy, wz, pt, foot, owned } = it;
+      const {p, wx, wy, wz, pt, foot, owned} = it;
       if (tilted && Math.abs(wz) > 0.6) {
         c.save(); c.strokeStyle = owned ? TC.acc : TC.mute; c.globalAlpha = 0.38; c.lineWidth = 0.8; c.setLineDash([2, 2]);
         c.beginPath(); c.moveTo(foot[0], foot[1]); c.lineTo(pt[0], pt[1]); c.stroke();
@@ -1480,12 +1474,11 @@ function drawSolar(cv) {
       const pr = Math.max(2.6, (p.au > 5 && p.au < 10 ? 4.4 : p.au > 10 ? 3.8 : 3.3) * Math.min(1.6, Math.max(0.75, pt[3] / v.z)));
       if (p.n === 'Saturn') {
         c.save(); c.strokeStyle = '#e6cf8f'; c.globalAlpha = 0.68; c.lineWidth = 1.2;
-        const tiltS = 0.46;
         c.beginPath();
         for (let i = 0; i <= 28; i++) {
           const sa = (i / 28) * Math.PI * 2;
           const rx = Math.cos(sa) * pr * 2.15, ry = Math.sin(sa) * pr * 2.15;
-          const rp = proj(wx + rx, wy + ry * Math.cos(tiltS), wz + ry * Math.sin(tiltS));
+          const rp = proj(wx + rx, wy + ry * Math.cos(0.46), wz + ry * Math.sin(0.46));
           if (i) c.lineTo(rp[0], rp[1]); else c.moveTo(rp[0], rp[1]);
         }
         c.stroke(); c.restore();
@@ -1493,11 +1486,13 @@ function drawSolar(cv) {
       mapDot(c, pt[0], pt[1], pr, owned ? TC.text : (p.c || TC.mute));
       if (owned) { c.strokeStyle = TC.acc; c.lineWidth = 1.1; c.beginPath(); c.arc(pt[0], pt[1], pr + 4.2, 0, 7); c.stroke(); }
       taken.push([pt[0] - 5, pt[1] - 5, 10, 10]);
+      cv.hits.push([p.n, pt[0], pt[1]]);
       bodies.push([p, pt[0], pt[1], owned]);
     }
   }
   for (const [p, x, y, owned] of bodies) if (inView(x, y)) mapLabel(c, taken, w, x, y, owned ? 11 : 8, [{text: p.n, font: '10px CourierPrime, monospace', col: TC.text}], true);
-  drawLagrange(c, proj, R(1), (100.46 + 360 * days / 365.256) * Math.PI / 180, v, taken, w, sunP);
+  const e = planetXYZ('Earth', ms);
+  drawLagrange(c, proj, R(Math.hypot(...e)), Math.atan2(e[1], e[0]), v, taken, w, sunP);
   if (S.mis) { const p = (now() - S.mis.start) / (S.mis.end - S.mis.start); c.font = '10px CourierPrime, monospace'; c.fillStyle = TC.acc; c.textAlign = 'left'; c.fillText('▲ ' + MISSIONS.find(x => x.id === S.mis.id).n + ' ' + Math.floor(Math.min(1, p) * 100) + '%', 10, w - 10); }
   drawViewGizmo(c, v, 24, 24, 13);
   zoomTag(c, v, w - 8, w - 8);
@@ -1631,6 +1626,13 @@ function drawStars(cv) {
   }
   drawViewGizmo(c, v, 24, 24, 13);
   zoomTag(c, v, w - 8, w - 8);
+}
+/* Rough signal delay to the ship in flight: the share of the way it has covered. */
+function shipDelay() {
+  const all = S.mis && missionLight(S.mis.id, now());
+  if (!all) return '';
+  const p = Math.max(0, Math.min(1, (now() - S.mis.start) / (S.mis.end - S.mis.start)));
+  return `<br>Signal from your ship: about ${fmtLight(all * p)}`;
 }
 /* ---------- DOM patching ---------- */
 function morph(from, to) {
@@ -1819,6 +1821,9 @@ function milestone(count, buy) {
   if (MILES.some(m => before < m && after >= m)) buzz('signal');
 }
 const ACTIONS = {
+  rock:v => { const a = ROCKS.find(x => x.id === v); if (a) modal(rockCard(a)); },
+  sky:v => { setSkyDays(+v ? skyDays + +v : 0); },
+  gobase:v => { ACTIONS.close(); ui.tab = 'map'; ui.sub.map = 'sol'; setTimeout(() => { const el = $('#b-' + v); if (el) el.scrollIntoView({block: 'center'}); }, 60); },
   opt:v => { setPref(v, !prefs[v]); },
   tab:v => { ui.tab = v; }, sub:v => { ui.sub[ui.tab] = v; }, br:v => { ui.branch = v; }, skbr:v => { ui.skBranch = v; },
   sksel:v => { if (SKILL[v]) ui.skSel[SKILL[v].b] = v; },
@@ -1934,12 +1939,20 @@ function initSwipe() {
   addEventListener('pointercancel', e => { if (sw && sw.id === e.pointerId) clear(); });
   addEventListener('blur', clear);
 }
-document.addEventListener('input', e => { if (e.target.id === 'faqq') { ui.faq = e.target.value; render(); } });
+document.addEventListener('input', e => { if (e.target.id === 'faqq') { ui.faq = e.target.value; render(); } if (e.target.id === 'skyrange') setSkyDays(+e.target.value); });
 document.addEventListener('click', e => {
   if (Date.now() - zoomAt < 350 && e.target.closest('canvas[data-map]')) return;
   if (now() - swipeAt < 350 && e.target.closest('#view')) return;
   const el = e.target.closest('[data-a]');
   if (el) return act(el, e.clientX, e.clientY);
+  const sol = e.target.closest('canvas[data-map=solar]');
+  if (sol) {
+    const r = sol.getBoundingClientRect();
+    let best = null, bd = 24;
+    for (const [n, x, y] of sol.hits || []) { const d = Math.hypot(x - e.clientX + r.left, y - e.clientY + r.top); if (d < bd) { bd = d; best = n; } }
+    if (best) modal(planetCard(best, skyTime()));
+    return;
+  }
   const cv = e.target.closest('canvas[data-map=stars]');
   if (cv) {
     const r = cv.getBoundingClientRect(), m = r.width / 2;

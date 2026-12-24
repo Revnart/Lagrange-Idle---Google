@@ -10,9 +10,15 @@ const CONTRACTS_ON = true;
 
 /* Current version & release notes shown once after an update.
    Bump APP_VERSION and prepend a new entry in CHANGELOG for each release. */
-const APP_VERSION = '1.20.0';
+const APP_VERSION = '1.21.0';
 const GITHUB_REPO = 'Revnart/Lagrange-Idle---Google';
 const CHANGELOG = [
+  {v:'1.21.0', title:'Know your sky', items:[
+    'Tap a planet on the Sol map, or an asteroid picture, to open its card.',
+    'Move the Sol map through time with the date slider.',
+    'Planet positions now follow real elliptical orbits.',
+    'Light delay from Earth to bases, missions and stars.',
+  ]},
   {v:'1.20.0', title:'3D maps', items:[
     '3D Sol system, star and flight maps. Pinch to zoom, drag with two fingers to rotate.',
     'Sun–Earth Lagrange points on the Sol map. Zoom in on Earth to see L1 and L2.',
