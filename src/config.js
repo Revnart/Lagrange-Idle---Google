@@ -10,9 +10,13 @@ const CONTRACTS_ON = true;
 
 /* Current version & release notes shown once after an update.
    Bump APP_VERSION and prepend a new entry in CHANGELOG for each release. */
-const APP_VERSION = '1.21.0';
+const APP_VERSION = '1.21.1';
 const GITHUB_REPO = 'Revnart/Lagrange-Idle---Google';
 const CHANGELOG = [
+  {v:'1.21.1', title:'Date ruler', items:[
+    'A slower date ruler replaces the slider on the Sol map, with 1 year and 30 day steps.',
+    'The base card lights up when you jump to it from a planet card.',
+  ]},
   {v:'1.21.0', title:'Know your sky', items:[
     'Tap a planet on the Sol map, or an asteroid picture, to open its card.',
     'Move the Sol map through time with the date slider.',

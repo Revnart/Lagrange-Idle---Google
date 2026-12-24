@@ -360,12 +360,12 @@ function vMap() {
       h += `<div class="card ${st === 'done' ? 'done' : ''}"><div class="row"><div class="grow"><div class="t">${m.n}</div><div class="d">${m.sub} · real flight: ${m.real}${missionLight(m.id, now()) === null ? '' : '<br>Light delay today: ' + fmtLight(missionLight(m.id, now()))}</div></div>${st === 'done' ? '<span class="tag" style="color:var(--ok)">Reached</span>' : ''}</div>${foot}</div>`;
     }
   } else if (s === 'sol') {
-    h += `<div class="panel"><div class="ph">Sol system // ${prefs.maps3d ? '3D live ephemeris' : 'Live ephemeris'}</div><canvas class="map" data-map="solar"></canvas>${mapCtlBar('solar')}<div class="skybar"><div class="row"><b id="skydate" class="grow">${skyLabel()}</b><button type="button" data-a="sky:-30" aria-label="30 days earlier">−30 d</button><button type="button" data-a="sky:30" aria-label="30 days later">+30 d</button><button type="button" data-a="sky:0">Today</button></div><input type="range" id="skyrange" min="${-SKY_RANGE}" max="${SKY_RANGE}" step="1" value="${skyDays}" aria-label="Date shown on the map"></div><div class="pf">Real planet positions for the date shown. Tap a planet for its card. ${prefs.maps3d ? 'Pinch to zoom, drag with two fingers to rotate.' : 'Pinch to zoom.'} A ring marks an outpost. ✕ marks the Sun–Earth Lagrange points; zoom in on Earth for L1 and L2, 1.5 million km away (not to scale).</div></div>`;
+    h += `<div class="panel"><div class="ph">Sol system // ${prefs.maps3d ? '3D live ephemeris' : 'Live ephemeris'}</div><canvas class="map" data-map="solar"></canvas>${mapCtlBar('solar')}<div class="skybar"><b id="skydate">${skyLabel()}</b><div id="skytape" role="slider" tabindex="0" aria-label="Date shown on the map" aria-valuetext="${skyLabel()}" style="${skyTicks()}"></div><div class="skybtns">${[[-365, '−1 y'], [-30, '−30 d'], [0, 'Today'], [30, '+30 d'], [365, '+1 y']].map(([d, t]) => `<button type="button" data-a="sky:${d}">${t}</button>`).join('')}</div></div><div class="pf">Real planet positions for the date shown. Tap a planet for its card. ${prefs.maps3d ? 'Pinch to zoom, drag with two fingers to rotate.' : 'Pinch to zoom.'} A ring marks an outpost. ✕ marks the Sun–Earth Lagrange points; zoom in on Earth for L1 and L2, 1.5 million km away (not to scale).</div></div>`;
     const isOpen = b => S.done[STATIONS.find(s => s.id === b.st).at] ? 0 : 1;
     h += '<div class="bgrid">';
     for (const b of [...BASES].sort((a, b) => isOpen(a) - isOpen(b))) {
       const x = STATIONS.find(s => s.id === b.st), q = G.stQuote(x.id), open = S.done[x.at];
-      h += `<div class="card ${open ? '' : 'locked'}" id="b-${x.id}"><div class="row"><div class="grow"><div class="t">${x.n}</div><div class="d">${b.body} · ${b.au} AU from Sun<br>Light from Earth ${fmtLight(lightFromEarth(b.body, now()))}</div></div><span class="tag">${q.lv} / ${x.mods.length}</span></div><div class="d d-out" style="color:var(--ok)">${open ? x.txt : 'Reach ' + MISSIONS.find(m => m.id === x.at).n + ' to build here'}</div>${segBar(q.lv, x.mods.length)}${q.lv ? `<div class="d d-desc">Built: ${x.mods.slice(0, q.lv).join(', ')}</div>` : ''}${open && !q.max ? wide('st:' + x.id, q.ok, 'Build ' + x.mods[q.lv], q.cost) : ''}</div>`;
+      h += `<div class="card ${open ? '' : 'locked'}${flash.id === x.id && now() < flash.until ? ' flash' : ''}" id="b-${x.id}"><div class="row"><div class="grow"><div class="t">${x.n}</div><div class="d">${b.body} · ${b.au} AU from Sun<br>Light from Earth ${fmtLight(lightFromEarth(b.body, now()))}</div></div><span class="tag">${q.lv} / ${x.mods.length}</span></div><div class="d d-out" style="color:var(--ok)">${open ? x.txt : 'Reach ' + MISSIONS.find(m => m.id === x.at).n + ' to build here'}</div>${segBar(q.lv, x.mods.length)}${q.lv ? `<div class="d d-desc">Built: ${x.mods.slice(0, q.lv).join(', ')}</div>` : ''}${open && !q.max ? wide('st:' + x.id, q.ok, 'Build ' + x.mods[q.lv], q.cost) : ''}</div>`;
     }
     h += '</div>';
   } else {
@@ -1391,18 +1391,36 @@ function drawLagrange(c, proj, r, earth, v, taken, w, sunP) {
     if (x > -4 && x < w + 4 && y > -4 && y < w + 4) mapLabel(c, taken, w, x, y, 6, [{text: n, font: '9px CourierPrime, monospace', col: TC.acc}], v.z >= 2.5);
   }
 }
+/* Base card to light up after jumping to it from a planet card. */
+let flash = {id: null, until: 0};
 /* Date shown on the Sol map: today plus the slider offset. */
 let skyDays = 0;
 const SKY_RANGE = 1826; /* five years each way */
+const SKY_PX = 4; /* finger travel on the date ruler for one day */
+const skyTicks = () => `background-position-x:calc(50% + ${-skyDays * SKY_PX}px)`;
 const skyTime = () => now() + skyDays * DAY_MS;
 const skyLabel = () => new Date(skyTime()).toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'numeric'}) + (skyDays ? '' : ' · today');
 function setSkyDays(d) {
   skyDays = Math.max(-SKY_RANGE, Math.min(SKY_RANGE, Math.round(d)));
-  const label = $('#skydate'), range = $('#skyrange'), cv = $('canvas[data-map=solar]');
+  const label = $('#skydate'), tape = $('#skytape'), cv = $('canvas[data-map=solar]');
   if (label) label.textContent = skyLabel();
-  if (range && +range.value !== skyDays) range.value = skyDays;
+  if (tape) { tape.setAttribute('style', skyTicks()); tape.setAttribute('aria-valuetext', skyLabel()); }
   if (cv) drawSolar(cv);
 }
+/* Drag the ruler like a tape: left goes forward in time, right goes back. */
+let skyDrag = null;
+document.addEventListener('pointerdown', e => {
+  const tape = e.target.closest && e.target.closest('#skytape');
+  if (!tape || !e.isPrimary) return;
+  skyDrag = {id: e.pointerId, x: e.clientX, days: skyDays};
+  try { tape.setPointerCapture(e.pointerId); } catch (err) {}
+});
+addEventListener('pointermove', e => { if (skyDrag && e.pointerId === skyDrag.id) setSkyDays(skyDrag.days - (e.clientX - skyDrag.x) / SKY_PX); });
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, e => { if (skyDrag && e.pointerId === skyDrag.id) skyDrag = null; });
+document.addEventListener('keydown', e => {
+  if (e.target.id !== 'skytape' || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+  e.preventDefault(); setSkyDays(skyDays + (e.key === 'ArrowRight' ? 1 : -1));
+});
 function drawSolar(cv) {
   const [c, w] = fit(cv), m = w / 2, v = zoomOf(cv);
   v.top = 0; v.bot = 0;
@@ -1823,7 +1841,7 @@ function milestone(count, buy) {
 const ACTIONS = {
   rock:v => { const a = ROCKS.find(x => x.id === v); if (a) modal(rockCard(a)); },
   sky:v => { setSkyDays(+v ? skyDays + +v : 0); },
-  gobase:v => { ACTIONS.close(); ui.tab = 'map'; ui.sub.map = 'sol'; setTimeout(() => { const el = $('#b-' + v); if (el) el.scrollIntoView({block: 'center'}); }, 60); },
+  gobase:v => { ACTIONS.close(); flash = {id: v, until: now() + 2600}; ui.tab = 'map'; ui.sub.map = 'sol'; setTimeout(() => { const el = $('#b-' + v); if (el) el.scrollIntoView({block: 'center'}); }, 60); },
   opt:v => { setPref(v, !prefs[v]); },
   tab:v => { ui.tab = v; }, sub:v => { ui.sub[ui.tab] = v; }, br:v => { ui.branch = v; }, skbr:v => { ui.skBranch = v; },
   sksel:v => { if (SKILL[v]) ui.skSel[SKILL[v].b] = v; },
@@ -1910,7 +1928,7 @@ function initSwipe() {
     if (!prefs.swipe) return clear();
     const map = e.target.closest('canvas[data-map]');
     if (map && (zoomed(map) || (e.pointerType === 'mouse' && is3D()))) return clear(); /* dragging moves the map, not the tab */
-    if ($('#modal').style.display === 'grid' || e.target.closest('input, textarea, select')) return clear();
+    if ($('#modal').style.display === 'grid' || e.target.closest('input, textarea, select, #skytape')) return clear();
     if (e.clientX > view.getBoundingClientRect().left + view.clientWidth) return clear();
     sw = {id: e.pointerId, x: e.clientX, y: e.clientY, t: now(), type: e.pointerType, drag: false};
   });
@@ -1939,7 +1957,7 @@ function initSwipe() {
   addEventListener('pointercancel', e => { if (sw && sw.id === e.pointerId) clear(); });
   addEventListener('blur', clear);
 }
-document.addEventListener('input', e => { if (e.target.id === 'faqq') { ui.faq = e.target.value; render(); } if (e.target.id === 'skyrange') setSkyDays(+e.target.value); });
+document.addEventListener('input', e => { if (e.target.id === 'faqq') { ui.faq = e.target.value; render(); } });
 document.addEventListener('click', e => {
   if (Date.now() - zoomAt < 350 && e.target.closest('canvas[data-map]')) return;
   if (now() - swipeAt < 350 && e.target.closest('#view')) return;
