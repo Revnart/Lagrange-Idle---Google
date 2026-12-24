@@ -73,8 +73,15 @@ function drawHeader(c, w, title, phase, rightTop, rightSub, phaseCol) {
   c.strokeStyle = TC.line; c.lineWidth = 1;
   c.beginPath(); c.moveTo(10, 35.5); c.lineTo(w - 10, 35.5); c.stroke();
   c.textBaseline = 'alphabetic';
+  /* everything between header and footer follows the map zoom */
+  const v = zoomOf(c.canvas), h = c.canvas.getBoundingClientRect().height;
+  v.top = 36; v.bot = 25; zoomClamp(c.canvas, v);
+  c.save(); c.beginPath(); c.rect(1, v.top, w - 2, h - v.top - v.bot); c.clip();
+  c.translate(v.x, v.y); c.scale(v.z, v.z);
 }
 function drawFooter(c, w, h, cols) {
+  c.restore();
+  zoomTag(c, zoomOf(c.canvas), w - 8, h - 30);
   const yTop = h - 24.5;
   c.strokeStyle = TC.line; c.lineWidth = 1;
   c.beginPath(); c.moveTo(10, yTop); c.lineTo(w - 10, yTop); c.stroke();

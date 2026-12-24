@@ -10,9 +10,13 @@ const CONTRACTS_ON = true;
 
 /* Current version & release notes shown once after an update.
    Bump APP_VERSION and prepend a new entry in CHANGELOG for each release. */
-const APP_VERSION = '1.18.0';
+const APP_VERSION = '1.19.0';
 const GITHUB_REPO = 'Revnart/Lagrange-Idle---Google';
 const CHANGELOG = [
+  {v:'1.19.0', title:'Map zoom', items:[
+    'Pinch to zoom the Sol system, star and flight maps; drag to move',
+    'Double-tap a map to zoom in or return to the full view',
+  ]},
   {v:'1.18.0', title:'One consistent look', items:[
     'New typewriter font (Courier Prime) across the game and maps.',
     'Every box shares the same frame and corner ticks; the LAUNCH button now matches.',

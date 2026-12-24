@@ -360,7 +360,7 @@ function vMap() {
       h += `<div class="card ${st === 'done' ? 'done' : ''}"><div class="row"><div class="grow"><div class="t">${m.n}</div><div class="d">${m.sub} · real flight: ${m.real}</div></div>${st === 'done' ? '<span class="tag" style="color:var(--ok)">Reached</span>' : ''}</div>${foot}</div>`;
     }
   } else if (s === 'sol') {
-    h += '<div class="panel"><div class="ph">Sol system // Live ephemeris</div><canvas class="map" data-map="solar"></canvas><div class="pf">Planets are shown where they are today. A ring marks a world where you have a base.</div></div>';
+    h += '<div class="panel"><div class="ph">Sol system // Live ephemeris</div><canvas class="map" data-map="solar"></canvas><div class="pf">Planets are shown where they are today. A ring marks a world where you have a base. Pinch to zoom, double-tap to reset.</div></div>';
     const isOpen = b => S.done[STATIONS.find(s => s.id === b.st).at] ? 0 : 1;
     h += '<div class="bgrid">';
     for (const b of [...BASES].sort((a, b) => isOpen(a) - isOpen(b))) {
@@ -371,7 +371,7 @@ function vMap() {
   } else {
     if (S.voy) h += `<canvas class="map flight" data-map="voyage" style="aspect-ratio:16/9"></canvas><div class="d" style="margin-bottom:8px">${S.voy.ret ? 'Return leg to Sol: the Ark flips halfway to decelerate back into home orbit before launching again.' : 'Brachistochrone flip-and-burn: accelerates, coasts, rotates 180° at midpoint, then brakes into orbit. Returns automatically at the same transit time.'}</div>`;
     h += eventCards();
-    h += '<div class="panel"><div class="ph">Local stellar neighborhood // Equatorial projection</div><canvas class="map" data-map="stars"></canvas><div class="pf">Real stars around the Sun, seen from above the celestial equator. Rings mark 10, 20, 40 light-years (log scale). Tap a star to select it.</div></div>';
+    h += '<div class="panel"><div class="ph">Local stellar neighborhood // Equatorial projection</div><canvas class="map" data-map="stars"></canvas><div class="pf">Real stars around the Sun, seen from above the celestial equator. Rings mark 10, 20, 40 light-years (log scale). Tap a star to select it. Pinch to zoom, double-tap to reset.</div></div>';
     const sys = SYSTEMS.find(x => x.id === ui.sys);
     if (sys) h += sysCard(sys);
     h += networkBlock();
@@ -1324,14 +1324,14 @@ function fit(cv) {
 }
 /* Shared look of both maps: thin rings and axes, grey bodies, gold Sun, labels that never overlap. */
 const MAP_SUN = '#b8893f';
-function mapGrid(c, m, rings) {
+function mapGrid(c, m, rings, cx = m, cy = m) {
   const out = rings[rings.length - 1][0];
   c.strokeStyle = TC.line; c.lineWidth = 1;
-  for (const [r] of rings) { c.beginPath(); c.arc(m, m, r, 0, 7); c.stroke(); }
-  c.beginPath(); c.moveTo(m - out, m); c.lineTo(m + out, m); c.moveTo(m, m - out - 8); c.lineTo(m, m + out + 8); c.stroke();
+  for (const [r] of rings) { c.beginPath(); c.arc(cx, cy, r, 0, 7); c.stroke(); }
+  c.beginPath(); c.moveTo(cx - out, cy); c.lineTo(cx + out, cy); c.moveTo(cx, cy - out - 8); c.lineTo(cx, cy + out + 8); c.stroke();
   c.fillStyle = TC.mute; c.textAlign = 'left'; c.font = '9px CourierPrime, monospace';
   const boxes = [];
-  for (const [r, text] of rings) if (text) { c.fillText(text, m + 4, m - r - 3); boxes.push([m + 4, m - r - 12, c.measureText(text).width, 11]); }
+  for (const [r, text] of rings) if (text) { c.fillText(text, cx + 4, cy - r - 3); boxes.push([cx + 4, cy - r - 12, c.measureText(text).width, 11]); }
   return boxes;
 }
 function mapDot(c, x, y, r, col) { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
@@ -1355,25 +1355,28 @@ function mapRoute(c, x0, y0, x1, y1, f, col) {
   c.fillStyle = col; c.beginPath(); c.moveTo(7, 0); c.lineTo(-5, -6); c.lineTo(-5, 6); c.closePath(); c.fill(); c.restore();
 }
 function drawSolar(cv) {
-  const [c, w] = fit(cv), m = w / 2, R = a => 16 + Math.pow(a / 30.1, 0.45) * (m - 30);
+  const [c, w] = fit(cv), m = w / 2, v = zoomOf(cv), cx = m * v.z + v.x, cy = m * v.z + v.y;
+  const R = a => (16 + Math.pow(a / 30.1, 0.45) * (m - 30)) * v.z;
+  const inView = (x, y) => x > -4 && x < w + 4 && y > -4 && y < w + 4;
   const days = (now() - Date.UTC(2000, 0, 1, 12)) / 86400e3;
-  const ringText = mapGrid(c, m, PLANETS.map(p => [R(p.au), [1, 5.2, 30.1].includes(p.au) ? Math.round(p.au) + ' AU' : '']));
-  mapDot(c, m, m, 6, MAP_SUN);
+  const ringText = mapGrid(c, m, PLANETS.map(p => [R(p.au), [1, 5.2, 30.1].includes(p.au) ? Math.round(p.au) + ' AU' : '']), cx, cy);
+  mapDot(c, cx, cy, 6, MAP_SUN);
   c.fillStyle = TC.mute; c.globalAlpha = 0.35;
-  for (let i = 0; i < 240; i++) { const a = i * 2.39996, r = R(2.2 + (i * 0.618 % 1) * 1.1); c.fillRect(m + Math.cos(a) * r, m + Math.sin(a) * r, 1, 1); }
+  for (let i = 0; i < 240; i++) { const a = i * 2.39996, r = R(2.2 + (i * 0.618 % 1) * 1.1); c.fillRect(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 1, 1); }
   c.globalAlpha = 1;
-  const taken = [[m - 8, m - 8, 16, 16], ...ringText], bodies = [];
+  const taken = [[cx - 8, cy - 8, 16, 16], ...ringText], bodies = [];
   for (const p of PLANETS) {
     if (p.L0 === null) continue;
-    const a = (p.L0 + 360 * days / p.P) * Math.PI / 180, r = R(p.au), x = m + Math.cos(a) * r, y = m - Math.sin(a) * r;
+    const a = (p.L0 + 360 * days / p.P) * Math.PI / 180, r = R(p.au), x = cx + Math.cos(a) * r, y = cy - Math.sin(a) * r;
     const base = BASES.find(b => b.body === p.n || (p.n === 'Earth' && b.body === 'Earth orbit'));
     const owned = base && (S.st[base.st] || (p.n === 'Earth' && S.st.gate));
     mapDot(c, x, y, 4, owned ? TC.text : TC.mute);
     if (owned) { c.strokeStyle = TC.acc; c.beginPath(); c.arc(x, y, 8, 0, 7); c.stroke(); }
     taken.push([x - 5, y - 5, 10, 10]); bodies.push([p, x, y, owned]);
   }
-  for (const [p, x, y, owned] of bodies) mapLabel(c, taken, w, x, y, owned ? 11 : 8, [{text: p.n, font: '10px CourierPrime, monospace', col: TC.text}], true);
+  for (const [p, x, y, owned] of bodies) if (inView(x, y)) mapLabel(c, taken, w, x, y, owned ? 11 : 8, [{text: p.n, font: '10px CourierPrime, monospace', col: TC.text}], true);
   if (S.mis) { const p = (now() - S.mis.start) / (S.mis.end - S.mis.start); c.font = '10px CourierPrime, monospace'; c.fillStyle = TC.acc; c.textAlign = 'left'; c.fillText('▲ ' + MISSIONS.find(x => x.id === S.mis.id).n + ' ' + Math.floor(Math.min(1, p) * 100) + '%', 10, w - 10); }
+  zoomTag(c, v, w - 8, w - 8);
 }
 const SPC = {O:'#9bb8ff',B:'#aabfff',A:'#cad7ff',F:'#f8f7ff',G:'#fff0c8',K:'#ffd2a1',M:'#ff9d7a',D:'#dfe6ff'};
 const starR = (ly, m) => Math.min(1, Math.log(1 + ly / 6) / Math.log(1 + 80 / 6)) * (m - 18);
@@ -1381,17 +1384,23 @@ function starXY(s, m) {
   const d = Math.hypot(s.x, s.y) || 1, r = starR(s.ly, m);
   return [m + s.x / d * r, m - s.y / d * r];
 }
+/* Star position on the zoomed map. */
+function starAt(s, m, v) {
+  const [x, y] = s.id === 'sol' ? [m, m] : starXY(s, m);
+  return [x * v.z + v.x, y * v.z + v.y];
+}
 function drawStars(cv) {
   const [c, w] = fit(cv), m = w / 2;
-  const ringText = mapGrid(c, m, [10, 20, 40].map(ly => [starR(ly, m), ly + ' ly']));
+  const v = zoomOf(cv), [ox, oy] = starAt({id:'sol'}, m, v);
+  const ringText = mapGrid(c, m, [10, 20, 40].map(ly => [starR(ly, m) * v.z, ly + ' ly']), ox, oy);
   for (const l of G.links()) {
-    const [ax, ay] = l.a.id === 'sol' ? [m, m] : starXY(l.a, m), [bx, by] = l.b.id === 'sol' ? [m, m] : starXY(l.b, m);
+    const [ax, ay] = starAt(l.a, m, v), [bx, by] = starAt(l.b, m, v);
     c.strokeStyle = TC.ok; c.globalAlpha = l.open ? 0.6 : 0.2; c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.stroke(); c.globalAlpha = 1;
   }
-  const targetId = S.voy ? S.voy.id : ui.sys, taken = [[m - 30, m - 18, 36, 24], ...ringText];
-  const stars = SYSTEMS.map(s => { const [x, y] = starXY(s, m); taken.push([x - 5, y - 5, 10, 10]); return {s, x, y, target: targetId === s.id}; });
-  if (S.voy) { const t = stars.find(o => o.target); if (t) { const p = Math.min(1, (now() - S.voy.start) / (S.voy.end - S.voy.start)); mapRoute(c, m, m, t.x, t.y, S.voy.ret ? 1 - p : p, S.voy.ret ? TC.ok : TC.mute); } }
-  mapDot(c, m, m, 6, MAP_SUN); c.font = '600 11px CourierPrime, monospace'; c.fillStyle = MAP_SUN; c.textAlign = 'right'; c.fillText('SOL', m - 6, m - 8);
+  const targetId = S.voy ? S.voy.id : ui.sys, taken = [[ox - 30, oy - 18, 36, 24], ...ringText];
+  const stars = SYSTEMS.map(s => { const [x, y] = starAt(s, m, v); taken.push([x - 5, y - 5, 10, 10]); return {s, x, y, target: targetId === s.id}; });
+  if (S.voy) { const t = stars.find(o => o.target); if (t) { const p = Math.min(1, (now() - S.voy.start) / (S.voy.end - S.voy.start)); mapRoute(c, ox, oy, t.x, t.y, S.voy.ret ? 1 - p : p, S.voy.ret ? TC.ok : TC.mute); } }
+  mapDot(c, ox, oy, 6, MAP_SUN); c.font = '600 11px CourierPrime, monospace'; c.fillStyle = MAP_SUN; c.textAlign = 'right'; c.fillText('SOL', ox - 6, oy - 8);
   for (const {s, x, y, target} of stars) {
     mapDot(c, x, y, 3.5, target || S.col[s.id] ? TC.text : TC.mute);
     if (S.col[s.id]) { c.strokeStyle = TC.ok; c.beginPath(); c.arc(x, y, 6.5, 0, 7); c.stroke(); }
@@ -1402,8 +1411,9 @@ function drawStars(cv) {
   for (const o of [...stars].sort((a, b) => rank(a) - rank(b) || a.s.ly - b.s.ly)) {
     const lines = [{text: o.s.name, font: (o.target ? '600 11px' : '10px') + ' CourierPrime, monospace', col: TC.text}];
     if (o.target) lines.push({text: !S.voy ? 'TARGET // ' + o.s.ly + ' LY' : S.voy.ret ? 'RETURNING TO SOL' : 'TRANSIT IN PROGRESS', font: '9px CourierPrime, monospace', col: TC.mute});
-    mapLabel(c, taken, w, o.x, o.y, o.target ? 16 : 9, lines, o.target);
+    if (o.x > -4 && o.x < w + 4 && o.y > -4 && o.y < w + 4) mapLabel(c, taken, w, o.x, o.y, o.target ? 16 : 9, lines, o.target);
   }
+  zoomTag(c, v, w - 8, w - 8);
 }
 /* ---------- DOM patching ---------- */
 function morph(from, to) {
@@ -1676,6 +1686,8 @@ function initSwipe() {
     if (!e.isPrimary) return clear();
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (!prefs.swipe) return clear();
+    const map = e.target.closest('canvas[data-map]');
+    if (map && zoomed(map)) return clear(); /* dragging moves the map, not the tab */
     if ($('#modal').style.display === 'grid' || e.target.closest('input, textarea, select')) return clear();
     if (e.clientX > view.getBoundingClientRect().left + view.clientWidth) return clear();
     sw = {id: e.pointerId, x: e.clientX, y: e.clientY, t: now(), type: e.pointerType, drag: false};
@@ -1707,6 +1719,7 @@ function initSwipe() {
 }
 document.addEventListener('input', e => { if (e.target.id === 'faqq') { ui.faq = e.target.value; render(); } });
 document.addEventListener('click', e => {
+  if (Date.now() - zoomAt < 350 && e.target.closest('canvas[data-map]')) return;
   if (now() - swipeAt < 350 && e.target.closest('#view')) return;
   const el = e.target.closest('[data-a]');
   if (el) return act(el, e.clientX, e.clientY);
@@ -1714,7 +1727,7 @@ document.addEventListener('click', e => {
   if (cv) {
     const r = cv.getBoundingClientRect(), m = r.width / 2;
     let best = null, bd = 28;
-    for (const s of SYSTEMS) { const [x, y] = starXY(s, m), d = Math.hypot(x - e.clientX + r.left, y - e.clientY + r.top); if (d < bd) { bd = d; best = s.id; } }
+    for (const s of SYSTEMS) { const [x, y] = starAt(s, m, zoomOf(cv)), d = Math.hypot(x - e.clientX + r.left, y - e.clientY + r.top); if (d < bd) { bd = d; best = s.id; } }
     if (best) { ui.sys = best; render(); }
   }
 });
@@ -1788,6 +1801,7 @@ applyTheme(curTheme, false);
 applyPrefs();
 backdrop();
 initSwipe();
+initZoom();
 welcomeBack(G.offline(now()));
 if (fresh) modal('<h3>LAGRANGE IDLE</h3><p>You run a young space agency. Start with one ground station. Finish with people living around other stars.</p><p>Tap <b>LAUNCH</b> to earn credits. Every 60 seconds it carries a heavy payload. Build facilities that earn while you are away, and follow the <b style="color:var(--acc)">NEXT</b> line at the top.</p>');
 drain(); checkUpdate(); scheduleNotifs(); render();

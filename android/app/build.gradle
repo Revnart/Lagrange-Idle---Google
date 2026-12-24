@@ -10,8 +10,8 @@ android {
         applicationId 'com.starfarer.idle'
         minSdk 24
         targetSdk 34
-        versionCode 24
-        versionName '1.18.0'
+        versionCode 25
+        versionName '1.19.0'
     }
 
     sourceSets {
