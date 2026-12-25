@@ -385,18 +385,42 @@ const pctText = m => `${m < 1 ? '−' : '+'}${Math.round(Math.abs(m - 1) * 100)}
 const optText = o => [`mass ${o.m}`, o.cq && `colony output +${Math.round(o.cq * 100)}%`, o.sp && `specialisation +${Math.round(o.sp * 100)}%`,
   o.exc && `expedition cost ${pctText(o.exc)}`, o.ice && `ice cost ${pctText(o.ice)}`, o.fuel && `fuel cost ${pctText(o.fuel)}`, o.t && `flight time ${pctText(o.t)}`].filter(Boolean).join(' · ');
 const SPEC_OUT = {metal:'metals', ice:'ice', sci:'science', cr:'credits', he3:'helium-3', am:'antimatter', voyage:'voyage speed'};
-const choiceText = c => [c.t && `flight time ${c.t > 0 ? '+' : '−'}${Math.round(Math.abs(c.t) * 100)}%`, c.q && `colony output +${Math.round(c.q * 100)}%`, c.min && `${c.min} min of production on arrival`].filter(Boolean).join(' · ');
+const choiceTags = c => [
+  c.t && `<span class="${c.t > 0 ? 'warn' : 'ok'}">Δt ${c.t > 0 ? '+' : '−'}${Math.round(Math.abs(c.t) * 100)}% leg</span>`,
+  c.q && `<span class="ok">Colony +${Math.round(c.q * 100)}%</span>`,
+  c.min && `<span class="ok">+${c.min}m output</span>`
+].filter(Boolean).join('');
+const choiceText = c => [c.t && `transit ${c.t > 0 ? '+' : '−'}${Math.round(Math.abs(c.t) * 100)}% leg`, c.q && `colony +${Math.round(c.q * 100)}%`, c.min && `${c.min} min output on arrival`].filter(Boolean).join(' · ');
 const needText = n => [n.opt && ARK.flatMap(a => a.opts).find(o => o.id === n.opt).n, ...(n.roles || []).map(r => ROLES.find(x => x.id === r).n)].filter(Boolean).join(' or ');
 function eventCards() {
-  return G.voyEvents(now()).map(e => {
-    let h = `<div class="card" ${e.chosen ? '' : 'style="border-color:var(--warn)"'}><div class="t">${e.ev.n}</div>`;
-    if (e.chosen) { const c = e.ev.choices.find(c => c.id === e.chosen); return h + `<div class="d" style="color:var(--ok)">✓ ${c.n}: ${choiceText(c)}</div></div>`; }
-    h += `<div class="d">${e.ev.d} If you do nothing, the Ark holds course and nothing is lost.</div>`;
-    for (const c of e.ev.choices) {
-      const ok = G.voyAllowed(c);
-      h += `<div class="d" style="margin-top:8px">${choiceText(c)}${c.need ? ` · needs ${needText(c.need)}` : ''}</div>` + wide(`ev:${e.i}.${c.id}`, ok && G.can(G.voyCost(c)), c.n, G.voyCost(c));
+  const list = G.voyEvents(now());
+  if (!list.length) return '';
+  return list.map(e => {
+    const code = e.ev.code || 'LOG';
+    const meta = `T+${e.pct || 0}% · ${e.phase || 'TRANSIT'}`;
+    if (e.chosen) {
+      const c = e.ev.choices.find(x => x.id === e.chosen);
+      const label = e.chosen === 'hold' ? 'Held nominal profile' : (c ? c.n : 'Logged under previous protocol');
+      const eff = c ? choiceText(c) : 'No change to nominal profile';
+      return `<div class="card voyev done"><div class="voyev-log"><span class="voyev-code">${code}</span><span class="grow"><b>${e.ev.n}</b> — ${label}${eff ? ` <em class="voyev-eff-txt">(${eff})</em>` : ''}</span><span class="voyev-st ok">Logged</span></div></div>`;
     }
-    return h + '</div>';
+    const opts = e.ev.choices.map(c => {
+      const ok = G.voyAllowed(c), cost = G.voyCost(c), canBuy = ok && G.can(cost);
+      const req = c.need ? `<span class="voyev-req${ok ? ' ok' : ''}">${ok ? '✓ ' : 'Requires: '}${needText(c.need)}</span>` : '';
+      return `<div class="voyev-opt${ok ? '' : ' lock'}">` +
+        `<div class="grow"><div class="voyev-n">${c.n}</div>` +
+        (c.why ? `<div class="voyev-why">${c.why}</div>` : '') +
+        `<div class="voyev-tags">${choiceTags(c)}${req}</div></div>` +
+        btn(`ev:${e.i}.${c.id}`, canBuy, ok ? 'Execute' : 'Locked', cost) +
+      `</div>`;
+    }).join('');
+    return `<div class="card voyev">` +
+      `<div class="voyev-hd"><span class="voyev-code">${code}</span><span class="t grow">${e.ev.n}</span><span class="voyev-meta">${meta}</span></div>` +
+      `<div class="voyev-d">${e.ev.d}</div>` +
+      `<div class="voyev-auto">Autonomous command · pre-authorized protocol</div>` +
+      `<div class="voyev-opts">${opts}</div>` +
+      `<div class="voyev-foot"><button type="button" class="voyev-hold" data-a="ev:${e.i}.hold">Hold nominal profile</button></div>` +
+    `</div>`;
   }).join('');
 }
 function networkBlock() {
@@ -1123,7 +1147,7 @@ const _upsFor = (fac, tap = 0, skip = [], ctx = null) => {
 const _CREW = [
   ['Ada Nowak','sci'],['Tomasz Reyes','eng'],['Mei Tanaka','cmd'],['Amara Okafor','pao'],
   ['Lars Lindqvist','geo'],['Priya Iyer','pil'],['Diego Silva','bot'],['Zofia Kowalska','nuc'],
-  ['Elena Petrov','cmd'],['Kofi Mensah','sci'],['Yuki Tanaka','eng'],['Noor Haddad','pao']
+  ['Elena Petrova','cmd'],['Kofi Mensah','sci'],['Yuki Tanaka','eng'],['Noor Haddad','pao']
 ];
 const _crew = list => list.map(([i, r, lv]) => ({id:'beta-' + i, name:_CREW[i][0], role:_CREW[i][1], r, lv}));
 const _allSt = () => Object.fromEntries(STATIONS.map(s => [s.id, s.mods.length]));
@@ -1422,26 +1446,113 @@ document.addEventListener('keydown', e => {
   if (e.target.id !== 'skytape' || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
   e.preventDefault(); setSkyDays(skyDays + (e.key === 'ArrowRight' ? 1 : -1));
 });
-function drawSolar(cv) {
-  const [c, w] = fit(cv), m = w / 2, v = zoomOf(cv);
-  v.top = 0; v.bot = 0;
-  const proj = mapProj(v, m, m, m);
-  const R = a => 16 + Math.pow(a / 30.1, 0.45) * (m - 30);
-  const maxR = R(30.1);
-  const inView = (x, y) => x > -6 && x < w + 6 && y > -6 && y < w + 6;
-  const ms = skyTime();
+function findEForAngle(o, targetAng) {
+  let bestE = 0, bestD = 9;
+  for (let i = 0; i < 64; i++) {
+    const E = (i / 64) * Math.PI * 2;
+    const pt = orbitPoint(o, E);
+    let d = Math.abs(Math.atan2(pt[1], pt[0]) - targetAng);
+    if (d > Math.PI) d = Math.PI * 2 - d;
+    if (d < bestD) { bestD = d; bestE = E; }
+  }
+  let step = Math.PI / 64;
+  for (let k = 0; k < 5; k++) {
+    for (const cand of [bestE - step, bestE + step]) {
+      const pt = orbitPoint(o, cand);
+      let d = Math.abs(Math.atan2(pt[1], pt[0]) - targetAng);
+      if (d > Math.PI) d = Math.PI * 2 - d;
+      if (d < bestD) { bestD = d; bestE = cand; }
+    }
+    step *= 0.5;
+  }
+  return bestE;
+}
+function drawSolar(cv, misOpt) {
+  let c, w, h, topPad = 0, botPad = 0;
+  if (misOpt) {
+    const F = fitR(cv, 0.8); if (!F) return;
+    [c, w, h] = F; topPad = 38; botPad = 28;
+    drawFrame(c, w, h);
+  } else {
+    [c, w] = fit(cv); h = w;
+  }
+  const usableH = h - topPad - botPad;
+  const cx = w / 2, cy = topPad + usableH / 2;
+  const m = Math.min(w / 2, usableH / 2);
+  const v = zoomOf(cv);
+  v.top = topPad; v.bot = botPad;
+  const proj = mapProj(v, cx, cy, m);
+
+  const f = misOpt ? misOpt.f : null;
+  const via = f ? (f.via || []) : [];
+  const tb = f && f.body ? planetOf(f.body) : null;
+  const aT = f ? (tb ? tb.au : f.a) : 30.1;
+  const maxAU = misOpt ? Math.max(30.1, Math.min(130, aT * 1.08)) : 30.1;
+  const maxR = Math.max(36, m - 14);
+  const R = a => 16 + Math.pow(Math.max(0, a) / maxAU, 0.45) * (maxR - 16);
+  const invR = r => maxAU * Math.pow(Math.max(0, (r - 16) / (maxR - 16)), 1 / 0.45);
+  const inView = (x, y) => x > -6 && x < w + 6 && y > topPad - 6 && y < h - botPad + 6;
+  const baseMs = misOpt ? misOpt.mis.start : skyTime();
   const tilted = is3D() && Math.abs(v.pitch) > 0.08;
   /* real direction from the Sun, distance compressed so every orbit fits */
   const place = ([x, y, z]) => { const d = Math.hypot(x, y, z) || 1, k = R(d) / d; return [x * k, y * k, z * k]; };
 
-  c.strokeStyle = TC.line; c.lineWidth = 0.85;
-  const ringText = mapGrid3D(c, proj, [1, 5.2, 30.1].map(au => [R(au), Math.round(au) + ' AU']), maxR, tilted ? maxR * 0.42 : 0);
+  /* Mission planning on the exact same elliptical coordinates */
+  let mp = null, activeGA = null;
+  if (misOpt) {
+    const p = misOpt.p;
+    const N = via.length, sweep = (185 + 32 * N) * DEG2, g = q => 1 - Math.pow(1 - q, 1.25);
+    const pk = via.map((_, k) => N === 1 ? 0.42 : 0.26 + 0.44 * k / (N - 1));
+    const Tv = Math.min(25, 0.5 * Math.pow((1 + aT) / 2, 1.5) * (N ? 0.6 : 1)) * 365.25;
+    const oE = elementsAt('Earth', baseMs), eRaw = planetXYZ('Earth', baseMs), eW = place(eRaw);
+    const thE = Math.atan2(eRaw[1], eRaw[0]), E_E = findEForAngle(oE, thE);
+    const enc = {Earth: {p: 0, E: E_E, o: oE}};
+    const rPts = [Math.hypot(eW[0], eW[1])], zPts = [eW[2]];
+    via.forEach((n, k) => {
+      const thK = thE + sweep * g(pk[k]), oK = elementsAt(n, baseMs), EK = findEForAngle(oK, thK);
+      const wK = place(orbitPoint(oK, EK));
+      enc[n] = {p: pk[k], E: EK, o: oK, k};
+      rPts.push(Math.hypot(wK[0], wK[1]) + 4.5);
+      zPts.push(wK[2]);
+    });
+    if (tb) {
+      const thT = thE + sweep, oT = elementsAt(tb.n, baseMs), ET = findEForAngle(oT, thT);
+      const wT = place(orbitPoint(oT, ET));
+      enc[tb.n] = {p: 1, E: ET, o: oT, isT: true};
+      rPts.push(Math.hypot(wT[0], wT[1]));
+      zPts.push(wT[2]);
+    } else {
+      rPts.push(R(Math.min(aT, maxAU)));
+      zPts.push(0);
+    }
+    const rr = pchipFn([0, ...pk, 1], rPts), zz = pchipFn([0, ...pk, 1], zPts);
+    const traj3 = q => { const r = rr(q), th = thE + sweep * g(q); return [Math.cos(th) * r, Math.sin(th) * r, zz(q)]; };
+    const pTraj = q => { const [wx, wy, wz] = traj3(q); return proj(wx, wy, wz); };
+    for (let k = 0; k < pk.length; k++) if (Math.abs(p - pk[k]) < 0.055) activeGA = via[k];
+    mp = {p, pk, Tv, enc, rr, traj3, pTraj, dispMs: baseMs + Tv * p * DAY_MS};
+  }
+  const dispMs = mp ? mp.dispMs : baseMs;
+  cv.skyMs = dispMs;
 
-  /* orbits */
-  c.save(); c.lineWidth = 0.8;
+  if (mp) {
+    const p = mp.p;
+    const elapsed = fmtElapsed(Math.max(0, p * (misOpt.mis.end - misOpt.mis.start)));
+    const phase = p < 0.06 ? 'TRANS-INJECTION BURN' : activeGA ? `PERIAPSIS · ${activeGA.toUpperCase()}` : p > 0.92 ? 'TARGET APPROACH' : 'HELIOCENTRIC CRUISE';
+    drawHeader(c, w, misOpt.m.n, phase, `T+${elapsed}`, 'SOL SYSTEM · ECLIPTIC J2000', activeGA ? TC.ok : TC.acc);
+  }
+
+  c.strokeStyle = TC.line; c.lineWidth = 0.85;
+  const ringAU = maxAU > 60 ? [1, 5.2, 30.1, 120] : maxAU > 35 ? [1, 5.2, 30.1, 39.5] : [1, 5.2, 30.1];
+  const ringText = mapGrid3D(c, proj, ringAU.map(au => [R(au), Math.round(au) + ' AU']), maxR, tilted ? maxR * 0.42 : 0);
+
+  /* elliptical orbits in each planet's color (same as Bases map) */
+  c.save();
   for (const p of PLANETS) {
-    const o = elementsAt(p.n, ms);
-    c.strokeStyle = p.c; c.globalAlpha = 0.28;
+    const o = elementsAt(p.n, baseMs);
+    const isT = tb && tb.n === p.n;
+    c.strokeStyle = p.c;
+    c.lineWidth = isT ? 1.25 : 0.8;
+    c.globalAlpha = isT ? 0.72 : 0.28;
     c.beginPath();
     for (let i = 0; i <= 96; i++) {
       const pt = proj(...place(orbitPoint(o, i / 96 * Math.PI * 2)));
@@ -1464,13 +1575,64 @@ function drawSolar(cv) {
   c.globalAlpha = 1;
 
   const sunP = proj(0, 0, 0);
+
+  /* mission transfer trajectory overlaid directly onto the Sol map */
+  if (mp) {
+    const {p, traj3, pTraj} = mp;
+    const [swx, swy, swz] = traj3(p);
+    const sp = proj(swx, swy, swz), sFoot = proj(swx, swy, 0);
+    c.save(); c.strokeStyle = TC.mute; c.globalAlpha = 0.35; c.setLineDash([2, 3]); c.lineWidth = 0.85;
+    c.beginPath(); c.moveTo(sunP[0], sunP[1]); c.lineTo(sp[0], sp[1]); c.stroke();
+    if (tilted && Math.abs(swz) > 1.2) {
+      c.strokeStyle = TC.acc; c.globalAlpha = 0.45;
+      c.beginPath(); c.moveTo(sFoot[0], sFoot[1]); c.lineTo(sp[0], sp[1]); c.stroke();
+    }
+    c.restore();
+    if (tilted) {
+      c.save(); c.strokeStyle = TC.mute; c.globalAlpha = 0.22; c.lineWidth = 0.8;
+      c.beginPath();
+      for (let i = 0; i <= 90; i++) {
+        const [wx, wy] = traj3(i / 90), pt = proj(wx, wy, 0);
+        if (i) c.lineTo(pt[0], pt[1]); else c.moveTo(pt[0], pt[1]);
+      }
+      c.stroke(); c.restore();
+    }
+    c.save(); c.setLineDash([2.5, 3.5]); c.strokeStyle = TC.mute; c.globalAlpha = 0.6; c.lineWidth = 1.05;
+    c.beginPath();
+    for (let i = 0; i <= 140; i++) { const pt = pTraj(i / 140); i ? c.lineTo(pt[0], pt[1]) : c.moveTo(pt[0], pt[1]); }
+    c.stroke(); c.restore();
+    c.strokeStyle = TC.acc; c.lineWidth = 1.7;
+    c.beginPath();
+    const n = Math.max(2, Math.ceil(p * 160));
+    for (let i = 0; i <= n; i++) { const pt = pTraj(p * i / n); i ? c.lineTo(pt[0], pt[1]) : c.moveTo(pt[0], pt[1]); }
+    c.stroke();
+    const d0 = pTraj(0);
+    c.strokeStyle = TC.mute; c.lineWidth = 0.9;
+    c.beginPath(); c.arc(d0[0], d0[1], 3, 0, Math.PI * 2); c.stroke();
+    for (let q = 0.25; q < p && q < 0.99; q += 0.25) {
+      const qp = pTraj(q);
+      c.fillStyle = TC.acc; c.beginPath(); c.arc(qp[0], qp[1], 1.5, 0, Math.PI * 2); c.fill();
+    }
+  }
+
   const items = [{kind: 'sun', pt: sunP, d: sunP[2]}];
   const bodies = [];
+  let earthRaw = null;
   for (const p of PLANETS) {
-    const [wx, wy, wz] = place(planetXYZ(p.n, ms));
+    let raw;
+    if (mp && mp.enc[p.n]) {
+      const eInfo = mp.enc[p.n];
+      raw = orbitPoint(eInfo.o, eInfo.E + 2 * Math.PI * mp.Tv * (mp.p - eInfo.p) / p.P);
+    } else {
+      raw = planetXYZ(p.n, dispMs);
+    }
+    if (p.n === 'Earth') earthRaw = raw;
+    const [wx, wy, wz] = place(raw);
     const pt = proj(wx, wy, wz), foot = proj(wx, wy, 0);
     const owned = BASES.some(b => (b.body === p.n || (p.n === 'Earth' && b.body === 'Earth orbit')) && (S.st[b.st] || (p.n === 'Earth' && S.st.gate)));
-    items.push({kind: 'planet', p, wx, wy, wz, pt, foot, owned, d: pt[2]});
+    const gaK = mp ? via.indexOf(p.n) : -1;
+    const isT = !!(mp && tb && tb.n === p.n);
+    items.push({kind: 'planet', p, wx, wy, wz, pt, foot, owned, gaK, isT, d: pt[2]});
   }
   items.sort((a, b) => a.d - b.d);
 
@@ -1483,7 +1645,7 @@ function drawSolar(cv) {
       c.beginPath(); c.arc(it.pt[0], it.pt[1], sr + 3.2, 0, Math.PI * 2); c.stroke();
       mapDot(c, it.pt[0], it.pt[1], sr, MAP_SUN);
     } else {
-      const {p, wx, wy, wz, pt, foot, owned} = it;
+      const {p, wx, wy, wz, pt, foot, owned, gaK, isT} = it;
       if (tilted && Math.abs(wz) > 0.6) {
         c.save(); c.strokeStyle = owned ? TC.acc : TC.mute; c.globalAlpha = 0.38; c.lineWidth = 0.8; c.setLineDash([2, 2]);
         c.beginPath(); c.moveTo(foot[0], foot[1]); c.lineTo(pt[0], pt[1]); c.stroke();
@@ -1502,19 +1664,79 @@ function drawSolar(cv) {
         }
         c.stroke(); c.restore();
       }
+      if (gaK >= 0 && mp) {
+        const d = mp.p - mp.pk[gaK], active = Math.abs(d) < 0.055;
+        c.save(); c.setLineDash([2, 2]); c.lineWidth = active ? 1.25 : 0.9;
+        c.strokeStyle = active || d > 0 ? TC.ok : TC.blue;
+        c.globalAlpha = active ? 0.95 : 0.7;
+        c.beginPath(); c.arc(pt[0], pt[1], pr + 7, 0, Math.PI * 2); c.stroke();
+        c.restore();
+        if (active) {
+          c.strokeStyle = TC.ok; c.lineWidth = 0.9;
+          c.beginPath(); c.arc(pt[0], pt[1], pr + 10.5, 0, Math.PI * 2); c.stroke();
+        }
+      }
+      if (isT) {
+        c.strokeStyle = TC.acc; c.lineWidth = 1;
+        c.beginPath();
+        c.arc(pt[0], pt[1], pr + 6, 0, Math.PI * 2);
+        c.moveTo(pt[0] - pr - 9.5, pt[1]); c.lineTo(pt[0] - pr - 4.5, pt[1]);
+        c.moveTo(pt[0] + pr + 4.5, pt[1]); c.lineTo(pt[0] + pr + 9.5, pt[1]);
+        c.stroke();
+      }
       mapDot(c, pt[0], pt[1], pr, owned ? TC.text : (p.c || TC.mute));
-      if (owned) { c.strokeStyle = TC.acc; c.lineWidth = 1.1; c.beginPath(); c.arc(pt[0], pt[1], pr + 4.2, 0, 7); c.stroke(); }
+      if (owned && !isT) { c.strokeStyle = TC.acc; c.lineWidth = 1.1; c.beginPath(); c.arc(pt[0], pt[1], pr + 4.2, 0, 7); c.stroke(); }
       taken.push([pt[0] - 5, pt[1] - 5, 10, 10]);
       cv.hits.push([p.n, pt[0], pt[1]]);
-      bodies.push([p, pt[0], pt[1], owned]);
+      bodies.push([p, pt[0], pt[1], owned, gaK, isT]);
     }
   }
-  for (const [p, x, y, owned] of bodies) if (inView(x, y)) mapLabel(c, taken, w, x, y, owned ? 11 : 8, [{text: p.n, font: '10px CourierPrime, monospace', col: TC.text}], true);
-  const e = planetXYZ('Earth', ms);
-  drawLagrange(c, proj, R(Math.hypot(...e)), Math.atan2(e[1], e[0]), v, taken, w, sunP);
-  if (S.mis) { const p = (now() - S.mis.start) / (S.mis.end - S.mis.start); c.font = '10px CourierPrime, monospace'; c.fillStyle = TC.acc; c.textAlign = 'left'; c.fillText('▲ ' + MISSIONS.find(x => x.id === S.mis.id).n + ' ' + Math.floor(Math.min(1, p) * 100) + '%', 10, w - 10); }
-  drawViewGizmo(c, v, 24, 24, 13);
-  zoomTag(c, v, w - 8, w - 8);
+  for (const [p, x, y, owned, gaK, isT] of bodies) if (inView(x, y)) {
+    const lines = [{text: p.n, font: '10px CourierPrime, monospace', col: TC.text}];
+    if (gaK >= 0 && mp) {
+      const doneGA = mp.p - mp.pk[gaK] >= -0.055;
+      lines.push({text: `GA${gaK + 1}`, font: '9px CourierPrime, monospace', col: doneGA ? TC.ok : TC.blue});
+    }
+    mapLabel(c, taken, w, x, y, (owned || isT || gaK >= 0) ? 11 : 8, lines, true);
+  }
+  if (earthRaw) {
+    drawLagrange(c, proj, R(Math.hypot(...earthRaw)), Math.atan2(earthRaw[1], earthRaw[0]), v, taken, w, sunP);
+  }
+  if (mp) {
+    const {p, traj3, pTraj, rr} = mp;
+    if (!tb) {
+      const tp = pTraj(1);
+      c.strokeStyle = TC.acc; c.lineWidth = 1.1;
+      c.beginPath(); c.moveTo(tp[0], tp[1] - 5); c.lineTo(tp[0] + 5, tp[1]); c.lineTo(tp[0], tp[1] + 5); c.lineTo(tp[0] - 5, tp[1]); c.closePath(); c.stroke();
+      const tLbl = aT > maxAU ? `${f.name} · ${fmt(aT)} AU` : f.name;
+      mapLabel(c, taken, w, tp[0], tp[1], 8, [{text: tLbl, font: '9.5px CourierPrime, monospace', col: TC.acc}], true);
+    }
+    const [swx, swy, swz] = traj3(p), sp = proj(swx, swy, swz);
+    const pa = pTraj(Math.max(0, p - 0.005)), pb = pTraj(Math.min(1, p + 0.005));
+    craftMarker(c, sp[0], sp[1], Math.atan2(pb[1] - pa[1], pb[0] - pa[0]), 0.9, {
+      color: TC.text,
+      acc: activeGA ? TC.ok : TC.acc,
+      thrust: p < 0.06 ? 1 - p / 0.06 : 0,
+      vLen: 11
+    });
+    const rBase = invR(rr(p));
+    const rAu = aT > maxAU && p > 0.6 ? rBase + (aT - maxAU) * Math.pow((p - 0.6) / 0.4, 2) : rBase;
+    const vKms = visVivaKms(rAu, aT, via.length, p);
+    const assistStr = via.length ? via.map((n, k) => `${n.slice(0, 3).toUpperCase()}${p > mp.pk[k] + 0.055 ? '✓' : ''}`).join(' → ') : 'DIRECT HOHMANN';
+    drawFooter(c, w, h, [
+      ['HELIOCENTRIC r', `${fmtAu(rAu)} AU`],
+      ['EST. SPEED v', `${vKms.toFixed(1)} km/s`],
+      ['CORRIDOR', assistStr, activeGA ? TC.ok : TC.text]
+    ]);
+  } else {
+    if (S.mis) {
+      const p = (now() - S.mis.start) / (S.mis.end - S.mis.start);
+      c.font = '10px CourierPrime, monospace'; c.fillStyle = TC.acc; c.textAlign = 'left';
+      c.fillText('▲ ' + MISSIONS.find(x => x.id === S.mis.id).n + ' ' + Math.floor(Math.min(1, p) * 100) + '%', 10, h - 10);
+    }
+    drawViewGizmo(c, v, 24, 24, 13);
+    zoomTag(c, v, w - 8, w - 8);
+  }
 }
 
 const SPC = {O:'#9bb8ff',B:'#aabfff',A:'#cad7ff',F:'#f8f7ff',G:'#fff0c8',K:'#ffd2a1',M:'#ff9d7a',D:'#dfe6ff'};
@@ -1964,12 +2186,12 @@ document.addEventListener('click', e => {
   if (now() - swipeAt < 350 && e.target.closest('#view')) return;
   const el = e.target.closest('[data-a]');
   if (el) return act(el, e.clientX, e.clientY);
-  const sol = e.target.closest('canvas[data-map=solar]');
+  const sol = e.target.closest('canvas[data-map=solar],canvas[data-map=flight]');
   if (sol) {
     const r = sol.getBoundingClientRect();
     let best = null, bd = 24;
     for (const [n, x, y] of sol.hits || []) { const d = Math.hypot(x - e.clientX + r.left, y - e.clientY + r.top); if (d < bd) { bd = d; best = n; } }
-    if (best) modal(planetCard(best, skyTime()));
+    if (best) modal(planetCard(best, sol.skyMs || skyTime()));
     return;
   }
   const cv = e.target.closest('canvas[data-map=stars]');

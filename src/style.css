@@ -415,9 +415,9 @@ canvas.map{border-color:var(--line2);cursor:grab;touch-action:pan-y}
 canvas.map:active{cursor:grabbing}
 html.maps-2d canvas.map{cursor:default;touch-action:pan-y}
 html.maps-2d canvas.map:active{cursor:default}
-.mapctl{display:flex;align-items:center;flex-wrap:wrap;gap:3px;padding:4px 6px;border:1px solid var(--line2);border-top:0;background:var(--panel);margin-bottom:8px;font:600 9.5px/1 var(--head);letter-spacing:.04em}
+.mapctl{display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:3px 6px;border:1px solid var(--line2);border-top:0;background:var(--panel);margin-bottom:8px;font:600 9.5px/1 var(--head);letter-spacing:.04em}
 .panel .mapctl{border-left:0;border-right:0;border-bottom:0;margin-bottom:0;border-top:1px solid var(--line)}
-.mapctl button{padding:6px 18px;border:1px solid var(--line2);border-radius:2px;background:var(--bg);color:var(--mute);min-height:40px;min-width:72px;white-space:nowrap;transition:border-color .15s,color .15s,background .15s}
+.mapctl button{padding:4px 10px;border:1px solid var(--line2);border-radius:2px;background:var(--bg);color:var(--mute);min-height:26px;min-width:44px;line-height:1.1;text-transform:uppercase;white-space:nowrap;transition:border-color .15s,color .15s,background .15s}
 .mapctl button:hover{color:var(--text);border-color:var(--mute)}
 .mapctl button[hidden]{display:none}
 .mapctl button.on{color:var(--acc);border-color:var(--acc);background:var(--acc-bg)}
@@ -506,15 +506,16 @@ html.orbitron .sub button span{font-size:10px}
 html.orbitron .brand>span{font-size:clamp(11px,3.3vw,15px)}
 html.orbitron .sub-br button{font-size:9px;letter-spacing:0}
 
-.skybar{border-top:1px solid var(--line);padding:8px}
-.skybar b{display:block;text-align:center;font:600 12px var(--head);letter-spacing:.06em;margin-bottom:6px}
-#skytape{height:36px;border:1px solid var(--line2);border-radius:2px;position:relative;touch-action:pan-y;cursor:ew-resize;user-select:none;-webkit-user-select:none;
+.skybar{border-top:1px solid var(--line);padding:5px 6px}
+.skybar b{display:block;text-align:center;font:600 11px/1.2 var(--head);letter-spacing:.05em;margin-bottom:4px}
+#skytape{height:24px;border:1px solid var(--line2);border-radius:2px;position:relative;touch-action:pan-y;cursor:ew-resize;user-select:none;-webkit-user-select:none;
   background-color:var(--bg);background-repeat:repeat-x;background-position-y:bottom;
   background-image:linear-gradient(90deg,transparent calc(50% - .5px),var(--mute) 0 calc(50% + .5px),transparent 0),linear-gradient(90deg,transparent calc(50% - .5px),var(--line2) 0 calc(50% + .5px),transparent 0);
-  background-size:120px 18px,20px 9px} /* small tick every 5 days, tall every 30 */
+  background-size:120px 12px,20px 6px} /* small tick every 5 days, tall every 30 */
 #skytape::after{content:'';position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--acc)}
-.skybtns{display:flex;gap:4px;margin-top:6px}
-.skybtns button{flex:1;min-height:36px;padding:4px 2px;border:1px solid var(--line2);border-radius:2px;background:var(--bg);color:var(--mute);font:600 9.5px var(--head);letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
+.skybtns{display:flex;gap:4px;margin-top:4px}
+.skybtns button{flex:1;min-height:26px;padding:4px 4px;border:1px solid var(--line2);border-radius:2px;background:var(--bg);color:var(--mute);font:600 9.5px/1.1 var(--head);letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
+.skybtns button:hover{color:var(--text);border-color:var(--mute)}
 .card.flash{animation:cardflash .85s ease-in-out 3}
 .card.flash::before,.card.flash::after{border-color:var(--acc)}
 @keyframes cardflash{0%,100%{border-color:var(--line2);box-shadow:0 0 0 0 transparent}50%{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc),0 0 14px var(--acc-bg)}}
@@ -525,3 +526,33 @@ button.art.rock{padding:0;cursor:pointer}
 .facts div{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid var(--line)}
 .facts span{color:var(--mute)}
 .facts b{text-align:right}
+
+/* interstellar flight telemetry contingencies */
+.voyev{border-color:var(--warn);padding:7px 8px}
+.voyev::before,.voyev::after{border-color:var(--warn)}
+.voyev.done{border-color:var(--line);padding:5px 8px;opacity:.9}
+.voyev.done::before,.voyev.done::after{border-color:var(--ok)}
+.voyev-hd{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-bottom:5px;border-bottom:1px solid var(--line)}
+.voyev-code{font:600 9.5px/1 var(--head);letter-spacing:.05em;padding:2px 5px;border:1px solid var(--warn);color:var(--warn);background:var(--bg);border-radius:2px;flex:none}
+.voyev.done .voyev-code{border-color:var(--line2);color:var(--ok)}
+.voyev-meta{font:400 9.5px/1 var(--head);color:var(--mute);letter-spacing:.03em;white-space:nowrap}
+.voyev-d{font-size:11px;line-height:1.35;color:var(--text);margin-top:6px}
+.voyev-auto{font:400 9.5px/1.2 var(--head);color:var(--mute);text-transform:uppercase;letter-spacing:.04em;margin-top:4px}
+.voyev-opts{margin-top:6px;border-top:1px solid var(--line)}
+.voyev-opt{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.voyev-opt.lock{opacity:.75}
+.voyev-n{font:600 11.5px/1.25 var(--head);color:var(--text)}
+.voyev-why{font-size:10.5px;line-height:1.3;color:var(--mute);margin-top:2px}
+.voyev-tags{display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:4px;font:600 10px/1.2 var(--head)}
+.voyev-tags .ok{color:var(--ok)}
+.voyev-tags .warn{color:var(--warn)}
+.voyev-req{color:var(--mute);font-weight:400}
+.voyev-req.ok{color:var(--ok)}
+.voyev-opt .buy{min-width:74px;min-height:32px;padding:4px 6px}
+.voyev-foot{display:flex;justify-content:flex-end;margin-top:5px}
+.voyev-hold{padding:3px 8px;border:1px solid var(--line2);border-radius:2px;background:var(--bg);color:var(--mute);font:600 9.5px/1.2 var(--head);letter-spacing:.04em;text-transform:uppercase}
+.voyev-hold:hover{color:var(--text);border-color:var(--mute)}
+.voyev-log{display:flex;align-items:center;gap:6px;font-size:10.5px;line-height:1.3;color:var(--mute)}
+.voyev-log b{color:var(--text);font-weight:600}
+.voyev-eff-txt{font-style:normal;color:var(--ok)}
+.voyev-st.ok{font:600 9.5px/1 var(--head);letter-spacing:.05em;text-transform:uppercase;color:var(--ok);flex:none}

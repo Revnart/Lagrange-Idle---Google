@@ -233,9 +233,12 @@ function missionPlan(id, mis, w, h, topPad, botPad) {
 }
 
 function drawMission(cv) {
-  const F = fitR(cv, 0.8); if (!F || !S.mis) return;
-  const [c, w, h] = F, mis = S.mis, m = MISSIONS.find(x => x.id === mis.id); if (!m) return;
+  if (!S.mis) return;
+  const mis = S.mis, m = MISSIONS.find(x => x.id === mis.id); if (!m) return;
   const p = Math.max(0, Math.min(1, cv.dataset.p !== undefined ? +cv.dataset.p : (now() - mis.start) / (mis.end - mis.start)));
+  if (FLY[m.id] && typeof drawSolar === 'function') return drawSolar(cv, {mis, m, p, f: FLY[m.id]});
+  const F = fitR(cv, 0.8); if (!F) return;
+  const [c, w, h] = F;
   drawFrame(c, w, h);
   if (!FLY[m.id]) return drawLocal(c, w, h, m, p);
   const topPad = 38, botPad = 28;

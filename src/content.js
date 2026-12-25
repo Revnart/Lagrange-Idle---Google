@@ -231,8 +231,37 @@ const ROLES = [
   {id:'nuc',n:'Nuclear physicist',k:'he3',m:2,t:'helium-3'},{id:'pao',n:'Mission director',k:'cr',m:2,t:'credits'}
 ];
 const RARITY = [{n:'Specialist',p:.04,w:60,c:'#8b929c'},{n:'Veteran',p:.08,w:28,c:'#7e9cb8'},{n:'Elite',p:.15,w:10,c:'#a293b5'},{n:'Legend',p:.30,w:2,c:'#c49a5a'}];
-const FIRST = ['Ada','Mei','Tomasz','Amara','Diego','Yuki','Priya','Lars','Zofia','Kofi','Elena','Ravi','Noor','Mateo','Ingrid','Chidi','Sakura','Jonas','Leila','Pavel','Aiyana','Marek','Hana','Omar'];
-const LAST = ['Okafor','Tanaka','Nowak','Reyes','Lindqvist','Iyer','Haddad','Kowalska','Mensah','Petrov','Silva','Novak','Kim','Moreau','Begay','Zielińska','Schmidt','Rossi','Nguyen','Alvarez'];
+const FIRST_F = [
+  'Ada','Mei','Amara','Yuki','Priya','Zofia','Elena','Noor','Ingrid','Sakura','Leila','Aiyana','Hana',
+  'Ursula','Octavia','Margaret','Valentina','Sally','Mae','Samantha','Katherine','Emmy','Lise','Vera',
+  'Henrietta','Jocelyn','Maria','Cecilia','Grace','Dorothy','Wanda','Klara','Irena','Agnieszka','Natalia',
+  'Nadia','Aiko','Ananya','Layla','Freya','Astrid','Sora','Tessa','Clara','Mila','Svetlana','Camila','Sofia'
+];
+const FIRST_M = [
+  'Tomasz','Diego','Lars','Kofi','Ravi','Mateo','Chidi','Jonas','Pavel','Marek','Omar','Kenji',
+  'Stanisław','Arthur','Isaac','Frank','Philip','Ray','William','Robert','Ted','Arkady','Boris','Janusz',
+  'Jacek','Yuri','Alexei','Sergei','Neil','Buzz','Michael','Chris','Carl','Edwin','Johannes','Stefan',
+  'Mikołaj','Piotr','Krzysztof','Arjun','Tariq','Hiro','Wei','Jian','Marco','Lucas','Daniel','David'
+];
+const FIRST = [...FIRST_F, ...FIRST_M];
+const LAST = [
+  /* Subtle sci-fi book, film & TV character nods */
+  'Holden','Nagata','Burton','Kamal','Draper','Miller','Avasarala','Ashford','Dawes',
+  'Bowman','Poole','Floyd','Cooper','Brand','Romilly','Watney','Johanssen','Vogel',
+  'Beck','Arroway','Donnelly','Kelvin','Snaut','Sartorius','Pirx','Tichy','Bregg',
+  'Idaho','Halleck','Kynes','Yueh','Adama','Thrace','Roslin','Baltar','Agathon',
+  'Washburne','Serra','Sheridan',['Ivanov','Ivanova'],'Garibaldi','Sinclair','Ripley',
+  'Dallas','Bishop','Hicks','Deckard','Seldon','Hardin','Mallow','Picard','Sisko',
+  'Janeway','Uhura','Burnham','O’Brien','Shepard','Alenko','Keyes','Halsey',
+  'Baldwin','Cobb','Carter','O’Neill','Hammond','Kassad','Brawne','Silenus',
+  /* International names */
+  'Okafor','Tanaka','Nowak','Reyes','Lindqvist','Iyer','Haddad',['Kowalski','Kowalska'],'Mensah',
+  ['Petrov','Petrova'],'Silva','Novak','Kim','Moreau','Begay',['Zieliński','Zielińska'],
+  ['Wiśniewski','Wiśniewska'],['Kamiński','Kamińska'],['Dąbrowski','Dąbrowska'],
+  ['Sokołowski','Sokołowska'],['Lewandowski','Lewandowska'],'Schmidt','Rossi','Nguyen','Alvarez',
+  'Sato','Watanabe','Park','Patel','Bauer','Keller','Laurent','Moretti','Ferreira','Mendoza',
+  'Osei','Diallo','Farah','Khoury','Luo','Shi','Ye','Nichols','Stevens','Reynolds','Banks'
+];
 
 /* The Ark is built in five stages; each stage has variants. The first variant is the default.
    m = mass (a design of 100 flies at the base time), cq = colony output, sp = specialisation strength,
@@ -258,25 +287,26 @@ const ARK = [
     {id:'saver',n:'Fuel saver',m:20,fuel:0.5}]}
 ];
 
-/* Events on the outbound leg. Doing nothing is always safe: there are no losses, only extras.
-   t = change of flight time (share of the base leg), q = colony output, min = minutes of production on arrival.
-   need: stage/opt = an Ark variant, roles = a crew member of one of these roles. */
+/* Pre-authorized contingencies on the outbound leg. Holding the nominal profile is always safe.
+   t = change of base flight time, q = colony output, min = minutes of production on arrival,
+   he3 = share of expedition Helium-3 spent from reserve margin.
+   need: opt = an Ark variant, roles = a crew member of one of these roles. */
 const VOY_EVENTS = [
-  {id:'dust',n:'Dust cloud ahead',d:'Sensors show a thicker patch of interstellar dust.',choices:[
-    {id:'detour',n:'Fly around and sample it',t:0.15,min:5},
-    {id:'ram',n:'Fly through and collect',min:8,need:{opt:'thick'}}]},
-  {id:'coolant',n:'Coolant leak',d:'A radiator loop of the drive is losing coolant.',choices:[
-    {id:'stop',n:'Throttle down and rebuild the loop',t:0.10,q:0.05},
-    {id:'patch',n:'Patch it under thrust',t:-0.10,need:{roles:['eng','nuc']}}]},
-  {id:'council',n:'Ship council',d:'The waking crew is split over how to use the quiet months.',choices:[
-    {id:'school',n:'Slow down and train the settlers',t:0.15,q:0.10},
-    {id:'command',n:'Let the Commander settle it',q:0.05,need:{roles:['cmd']}}]},
-  {id:'object',n:'Uncharted object',d:'A dark body without a star crosses the path.',choices:[
-    {id:'survey',n:'Turn the dishes on it',t:0.20,min:10},
-    {id:'remote',n:'Survey it from the science deck',min:10,need:{opt:'science',roles:['sci']}}]},
-  {id:'window',n:'Shortcut in the plot',d:'New astrometry of the target allows a tighter course.',choices:[
-    {id:'burn',n:'Burn extra fuel',t:-0.20,he3:0.25},
-    {id:'thread',n:'Let the Pilot fly it',t:-0.15,need:{roles:['pil']}}]}
+  {id:'ism',code:'ISM-01',n:'Dense ISM filament',d:'Forward lidar detects a denser filament of micron-scale dust and neutral gas along the corridor. At relativistic speed, impact energy rises sharply.',choices:[
+    {id:'throttle',n:'Throttle down',why:'Lower velocity reduces shield ablation while spectrometers sample the filament.',t:0.10,min:6},
+    {id:'scoop',n:'Hold thrust & harvest',why:'Thick ice shield absorbs the increased flux while collectors capture plasma and grains.',min:8,need:{opt:'thick'}}]},
+  {id:'thermal',code:'THM-02',n:'Radiator loop isolated',d:'A micrometeoroid punctured one heat-rejection loop. Remaining radiator panels operate closer to their thermal margin under nominal drive load.',choices:[
+    {id:'derate',n:'Derate & weld loop',why:'Lower reactor power while drones seal the loop, keeping spare radiator capacity for the colony.',t:0.10,q:0.05},
+    {id:'rebalance',n:'Reroute coolant load',why:'Shift heat rejection to standby panels on schedule and retain reserve hardware for landing.',q:0.05,need:{roles:['eng','nuc']}}]},
+  {id:'rogue',code:'AST-03',n:'Rogue planetesimal wake',d:'Thermal IR tracks a cold, unlit planetesimal with a faint debris wake near the corridor. The primary trajectory stays clear.',choices:[
+    {id:'probe',n:'Deploy survey probe',why:'A small trim burn widens the flyby window so a drop-probe can return close-range spectrometry.',t:0.12,min:10},
+    {id:'tele',n:'Track from Science deck',why:'High-aperture optics resolve orbit and composition without leaving the nominal corridor.',min:10,need:{opt:'science',roles:['sci']}}]},
+  {id:'gcr',code:'GCR-04',n:'Cosmic ray surge',d:'Outside the heliopause, interstellar magnetic shear weakens local shielding and elevates Galactic Cosmic Ray flux across the hull.',choices:[
+    {id:'audit',n:'Storm-shelter cycle',why:'A brief low-power coast allows full cryo-vault diagnostics and water-shield rebalancing.',t:0.08,q:0.08},
+    {id:'adapt',n:'Rebalance bio-shields',why:'Adjust organic and water shielding protocols during cruise without breaking the thrust schedule.',q:0.08,need:{opt:'farm',roles:['bot','cmd']}}]},
+  {id:'margin',code:'PRP-05',n:'Propellant margin burn',d:'Trajectory is optimal for the budgeted fuel mass. Reserves currently sit above landing margin, allowing a steeper relativistic burn.',choices:[
+    {id:'overburn',n:'Burn fuel reserve',why:'Spend extra Helium-3 margin to extend peak thrust and braking, shortening total transit.',t:-0.15,he3:0.25},
+    {id:'trim',n:'Trim burn profile',why:'Tighten mixture and coast transition to trade a smaller Helium-3 reserve for faster arrival.',t:-0.10,he3:0.10,need:{roles:['pil','nuc']}}]}
 ];
 const VOY_EVENT_AT = [0.3, 0.65];
 

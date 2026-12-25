@@ -453,7 +453,19 @@ function createGame(S) {
     let roll = rand() * tot, r = 0;
     while (r < 3 && roll >= ws[r]) { roll -= ws[r]; r++; }
     const pick = a => a[Math.floor(rand() * a.length)];
-    const m = {id: S.recruits + '-' + Math.floor(rand() * 1e6), name: pick(FIRST) + ' ' + pick(LAST), role: pick(ROLES).id, r, lv: 1};
+    const usedNames = new Set(S.crew.map(c => c.name));
+    const usedLast = new Set(S.crew.map(c => c.name.split(' ').slice(1).join(' ')));
+    let name = '';
+    for (let t = 0; t < 24; t++) {
+      const fem = rand() < 0.5;
+      const first = pick(fem ? FIRST_F : FIRST_M);
+      const rawLast = pick(LAST);
+      const last = Array.isArray(rawLast) ? rawLast[fem ? 1 : 0] : rawLast;
+      const cand = first + ' ' + last;
+      if (!name) name = cand;
+      if (!usedNames.has(cand) && (t >= 12 || !usedLast.has(last))) { name = cand; break; }
+    }
+    const m = {id: S.recruits + '-' + Math.floor(rand() * 1e6), name, role: pick(ROLES).id, r, lv: 1};
     S.crew.push(m); emit('good', `${RARITY[r].n} ${m.name} joined`); return m;
   };
   G.trainCost = m => ({sci: 80 * Math.pow(3.2, m.lv - 1) * (m.r + 1) * G.mods().trainc});
@@ -533,7 +545,7 @@ function createGame(S) {
     const v = S.voy;
     if (!v || v.ret || !v.dur) return [];
     const first = Math.floor(v.start / 1000) % VOY_EVENTS.length;
-    return VOY_EVENT_AT.map((at, i) => ({i, at: v.start + at * v.dur, ev: VOY_EVENTS[(first + i * 2) % VOY_EVENTS.length]}))
+    return VOY_EVENT_AT.map((at, i) => ({i, pct: Math.round(at * 100), phase: at <= FB.burn ? 'ACCEL BURN' : at < FB.coast ? 'CRUISE / FLIP' : 'BRAKING ENTRY', at: v.start + at * v.dur, ev: VOY_EVENTS[(first + i * 2) % VOY_EVENTS.length]}))
       .filter(x => now >= x.at).map(x => ({...x, chosen: v.ev[x.i] || null}));
   };
   G.voyAllowed = c => {
@@ -545,8 +557,10 @@ function createGame(S) {
   G.voyCost = c => c.he3 ? {he3: c.he3 * G.voyageInfo(SYSTEMS.find(s => s.id === S.voy.id)).cost.he3} : {};
   G.voyChoose = (i, choiceId, now) => {
     const e = G.voyEvents(now).find(x => x.i === i);
-    const c = e && !e.chosen && e.ev.choices.find(c => c.id === choiceId);
-    if (!c || now >= S.voy.end || !G.voyAllowed(c) || !G.can(G.voyCost(c))) return false;
+    if (!e || e.chosen || now >= S.voy.end) return false;
+    if (choiceId === 'hold') { S.voy.ev[i] = 'hold'; return true; }
+    const c = e.ev.choices.find(c => c.id === choiceId);
+    if (!c || !G.voyAllowed(c) || !G.can(G.voyCost(c))) return false;
     pay(G.voyCost(c));
     S.voy.ev[i] = c.id; S.voy.q += c.q || 0; S.voy.min += c.min || 0;
     if (c.t) S.voy.end = Math.max(now, S.voy.end + c.t * S.voy.dur);
@@ -650,7 +664,7 @@ function createGame(S) {
       emit('colony', sys.id);
     }
     for (const e of G.voyEvents(now)) if (!e.chosen && now < S.voy.end && !(S.voy.told || {})[e.i]) {
-      (S.voy.told = S.voy.told || {})[e.i] = 1; emit('good', `Ark: ${e.ev.n}. Decide on Map › Stars`);
+      (S.voy.told = S.voy.told || {})[e.i] = 1; emit('good', `Ark [${e.ev.code}]: ${e.ev.n} — Map › Stars`);
     }
     if (S.voy && S.voy.ret && now >= S.voy.end) {
       const sys = SYSTEMS.find(s => s.id === S.voy.id);
