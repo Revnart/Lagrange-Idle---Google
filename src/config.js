@@ -10,9 +10,12 @@ const CONTRACTS_ON = true;
 
 /* Current version & release notes shown once after an update.
    Bump APP_VERSION and prepend a new entry in CHANGELOG for each release. */
-const APP_VERSION = '1.21.2';
+const APP_VERSION = '1.21.3';
 const GITHUB_REPO = 'Revnart/Lagrange-Idle---Google';
 const CHANGELOG = [
+  {v:'1.21.3', title:'Way home', items:[
+    'The interstellar flight graph now follows the route: Sol is always on the left, and the cursor moves with the ship.',
+  ]},
   {v:'1.21.2', title:'Ark yard', items:[
     'The Ark picture stays on screen while you build or refit.',
     'Ark parts list the description on the left and the costs on the right, one per line.',

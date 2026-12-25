@@ -852,7 +852,7 @@ function drawVoyage(cv) {
   c.beginPath(); c.moveTo(solP[0], solP[1]); c.lineTo(dstP[0], dstP[1]); c.stroke();
 
   // covered distance segment along leg direction
-  const frac = isRet ? 0.72 - 1.44 * d : -0.72 + 1.44 * d;
+  const frac = isRet ? 1 - 2 * d : 2 * d - 1; /* star to star, same scale as the graph below */
   const shipWX = frac * halfLen;
   const shipP = proj(shipWX, 0, 0);
   c.strokeStyle = legCol; c.lineWidth = 1.4; c.globalAlpha = 0.7;
@@ -868,7 +868,7 @@ function drawVoyage(cv) {
 
   c.font = `400 9px ${MONO}`; c.fillStyle = TC.mute;
   c.textAlign = 'center'; c.fillText('SOL', solP[0], solP[1] + 17);
-  c.fillText(`${sys.spec}`, dstP[0], dstP[1] + 17);
+  c.fillText(sys.name.length > 10 ? sys.spec : sys.name.toUpperCase(), dstP[0], dstP[1] + 17); /* long names are in the header */
 
   // 3D gyroscopic gimbal ring around the Ark (single crisp ring in flat 2D)
   if (d3) {
@@ -897,19 +897,20 @@ function drawVoyage(cv) {
   c.fillText(`ATT ${Math.round(ang * 180 / Math.PI)}°`, shipP[0], shipP[1] - 27);
   c.restore();
 
-  // Lower viewport: live kinematic graph β(t) & acceleration profile a(t)
-  const gT = topY + corH + 6, gH = h - 30 - gT, gL = 34, gR = w - 14, gW = gR - gL;
+  // Lower viewport: β and a plotted along the route, Sol always left, so the cursor sits under the ship on both legs
+  const gT = topY + corH + 6, gH = h - 30 - gT, gL = 34, gR = w - 34, gW = gR - gL;
   const gB = gT + gH - 12, plotH = Math.max(24, gB - gT - 6);
 
   c.strokeStyle = TC.line; c.lineWidth = 0.75;
   c.beginPath(); c.moveTo(10, gT - 3.5); c.lineTo(w - 10, gT - 3.5); c.stroke();
   // phase shading bands
-  const sxOf = q => gL + gW * q;
+  const sxOf = q => gL + gW * (isRet ? 1 - fbDist(q) : fbDist(q)); /* q = share of flight time */
+  const band = (a, b) => c.fillRect(Math.min(sxOf(a), sxOf(b)), gB - plotH, Math.abs(sxOf(b) - sxOf(a)), plotH);
   c.fillStyle = TC.acc; c.globalAlpha = 0.08;
-  c.fillRect(sxOf(0), gB - plotH, sxOf(FB.burn) - sxOf(0), plotH);
+  band(0, FB.burn);
   c.fillStyle = '#e0a84a'; c.globalAlpha = 0.08;
-  c.fillRect(sxOf(FB.coast), gB - plotH, sxOf(1) - sxOf(FB.coast), plotH);
-  c.fillRect(sxOf(FB.flipA), gB - plotH, sxOf(FB.flipB) - sxOf(FB.flipA), plotH);
+  band(FB.coast, 1);
+  band(FB.flipA, FB.flipB);
   c.globalAlpha = 1;
 
   // horizontal grid lines (0, 0.5, 1.0 cruise)
@@ -962,15 +963,18 @@ function drawVoyage(cv) {
 
   // curve names, so the two lines can be told apart
   c.font = `400 9px ${MONO}`; c.textAlign = 'left';
-  c.fillStyle = legCol; c.fillText('v', sxOf(FB.burn) + 5, gB - plotH + 11);
-  c.fillStyle = TC.mute; c.fillText('a', sxOf(FB.burn / 2) - 2, gB - plotH * 0.73);
-  c.textAlign = 'right'; c.fillText('a = 0', gR - 3, gB - plotH * 0.5 - 4);
+  c.textAlign = isRet ? 'right' : 'left';
+  c.fillStyle = legCol; c.fillText('v', sxOf(FB.burn) + (isRet ? -5 : 5), gB - plotH + 11);
+  c.textAlign = 'left';
+  c.fillStyle = TC.mute; c.textAlign = 'center'; c.fillText('a', sxOf(FB.burn * 0.8), gB - plotH * 0.62); c.textAlign = 'left';
+  c.fillText('a = 0', gR + 3, gB - plotH * 0.5 + 3);
+
 
   // compact phase labels along graph axis
   c.font = `400 8.5px ${MONO}`; c.fillStyle = TC.mute;
   c.textAlign = 'center';
   c.fillText('ACCEL', (sxOf(0) + sxOf(FB.burn)) / 2, gB + 8.5);
-  c.fillText('COAST · FLIP', sxOf(0.5), gB + 8.5);
+  c.fillText(isRet ? '← COAST · FLIP' : 'COAST · FLIP →', sxOf(0.5), gB + 8.5);
   c.fillText('DECEL', (sxOf(FB.coast) + sxOf(1)) / 2, gB + 8.5);
 
   // bottom numeric readout
