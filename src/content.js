@@ -285,6 +285,10 @@ const LINK_LY = 12;
 
 /* Seconds of real time per year of one-way flight */
 const VOY_SEC_PER_YEAR = 30;
+/* Voyage profile, in shares of the flight time in the Sol frame: constant proper acceleration, coast, constant braking. The flip happens while coasting. */
+const FB = {burn:0.35, coast:0.65, flipA:0.47, flipB:0.53};
+/* Mean speed of the whole leg as a share of the cruise speed beta (in c), relativistic. */
+const fbAvg = beta => { const g = 1 / Math.sqrt(1 - beta * beta); return 1 - 2 * FB.burn + 2 * FB.burn * (g - 1) / (g * beta * beta); };
 
 /* Colony specialisations, computed per colony level from the real planets of the system */
 const earthMasses = s => s.planets.reduce((a, p) => a + (p.m || 1), 0);

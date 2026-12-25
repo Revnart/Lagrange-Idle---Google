@@ -369,7 +369,7 @@ function vMap() {
     }
     h += '</div>';
   } else {
-    if (S.voy) h += `<div class="flight-wrap"><canvas class="map flight" data-map="voyage" style="aspect-ratio:16/9"></canvas>${mapCtlBar('voyage')}</div><div class="d" style="margin-bottom:8px">${S.voy.ret ? 'Return leg to Sol: the Ark flips halfway to decelerate back into home orbit before launching again.' : 'Brachistochrone flip-and-burn: accelerates, coasts, rotates 180° at midpoint, then brakes into orbit. Returns automatically at the same transit time.'}</div>`;
+    if (S.voy) h += `<div class="flight-wrap"><canvas class="map flight" data-map="voyage" style="aspect-ratio:16/9"></canvas>${mapCtlBar('voyage')}</div><div class="d" style="margin-bottom:8px">${S.voy.ret ? 'Return leg to Sol: the Ark flips halfway to decelerate back into home orbit before launching again.' : 'Flip-and-burn: steady thrust, coast, a 180° turn at midpoint, then steady braking into orbit. Returns automatically in the same time.'}</div>`;
     h += eventCards();
     h += `<div class="panel"><div class="ph">Local stellar neighborhood // ${prefs.maps3d ? '3D equatorial map' : 'Equatorial projection'}</div><canvas class="map" data-map="stars"></canvas>${mapCtlBar('stars')}<div class="pf">${prefs.maps3d ? 'Real 3D star coordinates around Sol (log scale: 10, 20, 40 ly rings). Pinch to zoom, drag with two fingers to rotate, tap a star to select.' : 'Real stars around the Sun, seen from above the celestial equator (10, 20, 40 ly rings). Pinch or scroll to zoom, tap a star to select.'}</div></div>`;
     const sys = SYSTEMS.find(x => x.id === ui.sys);
@@ -426,7 +426,7 @@ function sysCard(sys) {
   else if (!G.arkReady()) h += '<div class="d" style="color:var(--warn);margin-top:8px">Build the Ark first (Ship › Interstellar).</div>';
   else if (S.ship.engine < 5) h += '<div class="d" style="color:var(--warn);margin-top:8px">Needs a fusion drive.</div>';
   else if (sys.ly > 1000 && S.ship.engine < 6) h += '<div class="d" style="color:var(--warn);margin-top:8px">Too far for fusion. Needs the antimatter drive.</div>';
-  else if (lv < 5) h += `<div class="d" style="margin-top:6px">One-way at ${ENGINES[S.ship.engine].speed * 100}% c: ${fmt(v.years)} years · return leg takes ${fmtT(v.sec)}</div>` + wide('voy:' + sys.id, !S.voy && G.can(v.cost), S.voy ? (S.voy.ret ? 'Ark returning to Sol' : 'Ark is busy') : (lv ? 'Send reinforcements' : 'Send the Ark') + ' · ' + fmtT(v.sec) + ' each way', v.cost);
+  else if (lv < 5) h += `<div class="d" style="margin-top:6px">One way, cruising at ${ENGINES[S.ship.engine].speed * 100}% c: ${fmt(v.years)} years · return leg takes ${fmtT(v.sec)}</div>` + wide('voy:' + sys.id, !S.voy && G.can(v.cost), S.voy ? (S.voy.ret ? 'Ark returning to Sol' : 'Ark is busy') : (lv ? 'Send reinforcements' : 'Send the Ark') + ' · ' + fmtT(v.sec) + ' each way', v.cost);
   return h + specBlock(sys) + '</div>';
 }
 

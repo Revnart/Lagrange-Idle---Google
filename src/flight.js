@@ -5,7 +5,6 @@
    Tied to the real clock: progress = (now - start) / (end - start). */
 const J2000 = Date.UTC(2000, 0, 1, 12);
 const smooth = x => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
-const dSmooth = x => { if (x <= 0 || x >= 1) return 0; return 6 * x * (1 - x); };
 const MONO = 'CourierPrime, ui-monospace, monospace';
 const HEAD = 'CourierPrime, monospace';
 const DEG = Math.PI / 180;
@@ -725,12 +724,17 @@ function drawLocal(c, w, h, m, p) {
   ]);
 }
 
-/* ---------- Ark interstellar voyage: brachistochrone flip-and-burn telemetry ---------- */
-const FB = {burn:0.35, coast:0.65, flipA:0.47, flipB:0.53};
-const fbSpeed = p => p < FB.burn ? smooth(p / FB.burn) : p > FB.coast ? smooth((1 - p) / (1 - FB.coast)) : 1;
-const fbAccel = p => p < FB.burn ? dSmooth(p / FB.burn) / FB.burn : p > FB.coast ? -dSmooth((1 - p) / (1 - FB.coast)) / (1 - FB.coast) : 0;
-const FB_TAB = (() => { const N = 400, a = [0]; for (let i = 1; i <= N; i++) a[i] = a[i - 1] + fbSpeed((i - 0.5) / N) / N; return a.map(x => x / a[N]); })();
-const fbDist = p => { const x = Math.max(0, Math.min(1, p)) * 400, i = Math.min(399, Math.floor(x)); return FB_TAB[i] + (FB_TAB[i + 1] - FB_TAB[i]) * (x - i); };
+/* ---------- Ark interstellar voyage: flip-and-burn telemetry ---------- */
+/* Constant proper acceleration: the proper velocity u = γβ changes linearly with Sol time. p = share of flight time. */
+const fbRamp = p => p < FB.burn ? Math.max(0, p) / FB.burn : p > FB.coast ? Math.max(0, 1 - p) / (1 - FB.coast) : 1;
+const fbU = beta => beta / Math.sqrt(1 - beta * beta);
+const fbSpeed = (p, beta) => { const u = fbU(beta) * fbRamp(p); return u / Math.sqrt(1 + u * u) / beta; }; /* share of cruise speed */
+const fbAccel = p => p < FB.burn ? 1 : p > FB.coast ? -1 : 0; /* share of the maximum */
+const fbDist = (p, beta) => { /* share of the distance */
+  const q = Math.max(0, Math.min(1, p)), U = fbU(beta), burnt = r => FB.burn * (Math.sqrt(1 + U * U * r * r) - 1) / U;
+  const x = q < FB.burn ? burnt(q / FB.burn) : q <= FB.coast ? burnt(1) + (q - FB.burn) * beta : 2 * burnt(1) + (FB.coast - FB.burn) * beta - burnt((1 - q) / (1 - FB.coast));
+  return x / (beta * fbAvg(beta));
+};
 const FB_BG = (() => { let s = 17; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; return Array.from({length:75}, () => ({x:r(), y:r(), z:0.2 + r() * 0.8})); })();
 
 function arkVector(c, x, y, ang, scale, thrust, retro, accCol, flipping, baseAng) {
@@ -791,9 +795,9 @@ function drawVoyage(cv) {
   const [c, w, h] = F, v = S.voy, sys = SYSTEMS.find(x => x.id === v.id); if (!sys) return;
   const isRet = !!v.ret;
   const p = Math.max(0, Math.min(1, cv.dataset.p !== undefined ? +cv.dataset.p : (now() - v.start) / (v.end - v.start)));
-  const d = fbDist(p), sp = fbSpeed(p), ac = fbAccel(p);
   const cruise = (ENGINES[S.ship.engine] && ENGINES[S.ship.engine].speed) || 0.1;
-  const beta = Math.min(0.999, cruise * sp);
+  const d = fbDist(p, cruise), sp = fbSpeed(p, cruise), ac = fbAccel(p);
+  const beta = cruise * sp;
   const gamma = 1 / Math.sqrt(Math.max(1e-6, 1 - beta * beta));
   const flipping = p >= FB.flipA && p <= FB.flipB;
   const flip = p < FB.flipA ? 0 : p > FB.flipB ? 1 : smooth((p - FB.flipA) / (FB.flipB - FB.flipA));
@@ -892,7 +896,7 @@ function drawVoyage(cv) {
   const baseAng = isRet ? Math.PI : 0;
   const ang = isRet ? Math.PI * (1 - flip) : Math.PI * flip;
   const axisAng = Math.atan2(dstP[1] - solP[1], dstP[0] - solP[0]);
-  arkVector(c, shipP[0], shipP[1], ang + axisAng, 0.92, burning ? Math.max(0.3, sp) : 0, retro, legCol, flipping, baseAng + axisAng);
+  arkVector(c, shipP[0], shipP[1], ang + axisAng, 0.92, burning ? 1 : 0, retro, legCol, flipping, baseAng + axisAng);
   c.textAlign = 'center'; c.font = `400 9px ${MONO}`; c.fillStyle = phaseCol;
   c.fillText(`ATT ${Math.round(ang * 180 / Math.PI)}°`, shipP[0], shipP[1] - 27);
   c.restore();
@@ -904,7 +908,7 @@ function drawVoyage(cv) {
   c.strokeStyle = TC.line; c.lineWidth = 0.75;
   c.beginPath(); c.moveTo(10, gT - 3.5); c.lineTo(w - 10, gT - 3.5); c.stroke();
   // phase shading bands
-  const sxOf = q => gL + gW * (isRet ? 1 - fbDist(q) : fbDist(q)); /* q = share of flight time */
+  const sxOf = q => gL + gW * (isRet ? 1 - fbDist(q, cruise) : fbDist(q, cruise)); /* q = share of flight time */
   const band = (a, b) => c.fillRect(Math.min(sxOf(a), sxOf(b)), gB - plotH, Math.abs(sxOf(b) - sxOf(a)), plotH);
   c.fillStyle = TC.acc; c.globalAlpha = 0.08;
   band(0, FB.burn);
@@ -926,27 +930,24 @@ function drawVoyage(cv) {
   c.fillText('0', gL - 4, gB + 2);
 
   // acceleration centerline reference (signed)
-  const aMax = Math.max(1e-6, ...Array.from({length:80}, (_, i) => Math.abs(fbAccel(i / 80))));
+  const aY = a => gB - plotH * 0.5 - a * plotH * 0.42;
   c.save(); c.strokeStyle = TC.mute; c.globalAlpha = 0.7; c.setLineDash([2, 2]); c.lineWidth = 0.9;
   c.beginPath();
-  for (let i = 0; i <= 100; i++) {
-    const q = i / 100, y = gB - plotH * 0.5 - (fbAccel(q) / aMax) * plotH * 0.42;
-    i ? c.lineTo(sxOf(q), y) : c.moveTo(sxOf(q), y);
-  }
+  [[0, 0], [0, 1], [FB.burn, 1], [FB.burn, 0], [FB.coast, 0], [FB.coast, -1], [1, -1], [1, 0]].forEach(([q, a], i) => i ? c.lineTo(sxOf(q), aY(a)) : c.moveTo(sxOf(q), aY(a)));
   c.stroke(); c.restore();
 
   // velocity curve β(t) (full dashed + active solid)
   c.save(); c.strokeStyle = TC.blue; c.globalAlpha = 0.45; c.lineWidth = 1;
   c.beginPath();
-  for (let i = 0; i <= 100; i++) {
-    const q = i / 100, y = gB - fbSpeed(q) * plotH;
+  for (let i = 0; i <= 200; i++) {
+    const q = i / 200, y = gB - fbSpeed(q, cruise) * plotH;
     i ? c.lineTo(sxOf(q), y) : c.moveTo(sxOf(q), y);
   }
   c.stroke(); c.restore();
   c.strokeStyle = legCol; c.lineWidth = 1.65;
   c.beginPath();
-  for (let i = 0; i <= 100; i++) {
-    const q = p * i / 100, y = gB - fbSpeed(q) * plotH;
+  for (let i = 0; i <= 200; i++) {
+    const q = p * i / 200, y = gB - fbSpeed(q, cruise) * plotH;
     i ? c.lineTo(sxOf(q), y) : c.moveTo(sxOf(q), y);
   }
   c.stroke();
@@ -959,14 +960,14 @@ function drawVoyage(cv) {
   c.strokeStyle = phaseCol; c.lineWidth = 1.4; c.stroke();
 
   // the same moment on the acceleration curve
-  c.fillStyle = TC.mute; c.beginPath(); c.arc(px, gB - plotH * 0.5 - (ac / aMax) * plotH * 0.42, 2.2, 0, Math.PI * 2); c.fill();
+  c.fillStyle = TC.mute; c.beginPath(); c.arc(px, aY(ac), 2.2, 0, Math.PI * 2); c.fill();
 
   // curve names, so the two lines can be told apart
   c.font = `400 9px ${MONO}`; c.textAlign = 'left';
   c.textAlign = isRet ? 'right' : 'left';
   c.fillStyle = legCol; c.fillText('v', sxOf(FB.burn) + (isRet ? -5 : 5), gB - plotH + 11);
   c.textAlign = 'left';
-  c.fillStyle = TC.mute; c.textAlign = 'center'; c.fillText('a', sxOf(FB.burn * 0.8), gB - plotH * 0.62); c.textAlign = 'left';
+  c.fillStyle = TC.mute; c.textAlign = 'center'; c.fillText('a', sxOf(FB.burn * 0.7), gB - plotH * 0.82); c.textAlign = 'left';
   c.fillText('a = 0', gR + 3, gB - plotH * 0.5 + 3);
 
 
@@ -979,8 +980,7 @@ function drawVoyage(cv) {
 
   // bottom numeric readout
   const distStr = `${(d * sys.ly).toFixed(sys.ly < 100 ? 2 : 1)} / ${sys.ly} ly`;
-  const aRel = ac / aMax;
-  const aStr = `${aRel >= 0 ? '+' : '−'}${Math.abs(aRel).toFixed(2)} aₘ`;
+  const aStr = `${ac > 0 ? '+' : ac < 0 ? '−' : ''}${Math.abs(ac).toFixed(2)} aₘ`;
   drawFooter(c, w, h, [
     [isRet ? 'RETURN DIST' : 'OUTBOUND DIST', distStr],
     ['ACCEL', aStr, retro ? '#e0a84a' : burning ? legCol : TC.mute],

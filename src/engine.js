@@ -514,7 +514,7 @@ function createGame(S) {
   };
   G.voyageInfo = sys => {
     const md = G.mods(), ark = G.arkStats(), c = ENGINES[S.ship.engine].speed || 0;
-    const years = c ? sys.ly / c : Infinity;
+    const years = c ? sys.ly / (c * fbAvg(c)) : Infinity;
     const sec = years * VOY_SEC_PER_YEAR * (ark.m / 100) * ark.t / md.voyage;
     const lv = S.col[sys.id] || 0;
     const k = (1 + Math.min(sys.ly, 60) / 12) * Math.pow(6, lv) * ark.exc;

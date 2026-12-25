@@ -10,9 +10,13 @@ const CONTRACTS_ON = true;
 
 /* Current version & release notes shown once after an update.
    Bump APP_VERSION and prepend a new entry in CHANGELOG for each release. */
-const APP_VERSION = '1.21.3';
+const APP_VERSION = '1.22.0';
 const GITHUB_REPO = 'Revnart/Lagrange-Idle---Google';
 const CHANGELOG = [
+  {v:'1.22.0', title:'Real burns', items:[
+    'Ark voyages now use steady thrust: speed, distance and acceleration on the graph follow relativistic flight.',
+    'Flight times include speeding up and braking, so Ark voyages take about 50% longer. A voyage already under way keeps its arrival time.',
+  ]},
   {v:'1.21.3', title:'Way home', items:[
     'The interstellar flight graph now follows the route: Sol is always on the left, and the cursor moves with the ship.',
   ]},
