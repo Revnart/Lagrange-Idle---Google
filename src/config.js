@@ -10,9 +10,15 @@ const CONTRACTS_ON = true;
 
 /* Current version & release notes shown once after an update.
    Bump APP_VERSION and prepend a new entry in CHANGELOG for each release. */
-const APP_VERSION = '1.22.0';
+const APP_VERSION = '1.23.0';
 const GITHUB_REPO = 'Revnart/Lagrange-Idle---Google';
 const CHANGELOG = [
+  {v:'1.23.0', title:'Unified Sol map & flight logs', items:[
+    'Missions now fly on the same real elliptical Sol system map as Bases, with trajectories, gravity-assist rings, Lagrange points and clickable planet cards.',
+    'Redesigned interstellar voyage events into compact, scientifically grounded flight contingencies with a Hold nominal profile option.',
+    'Expanded crew names with gendered surname agreement, subtle sci-fi character nods and duplicate prevention.',
+    'Tightened 2D/3D map controls and the Sol date ruler for compact mobile layouts.',
+  ]},
   {v:'1.22.0', title:'Real burns', items:[
     'Ark voyages now use steady thrust: speed, distance and acceleration on the graph follow relativistic flight.',
     'Flight times include speeding up and braking, so Ark voyages take about 50% longer. A voyage already under way keeps its arrival time.',
