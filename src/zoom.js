@@ -17,7 +17,7 @@ const zoomKey = cv => {
   return k === 'flight' && S.mis ? k + ':' + S.mis.id : k === 'voyage' && S.voy ? k + ':' + S.voy.id : k;
 };
 const is3D = () => typeof prefs === 'undefined' ? true : prefs.maps3d !== false;
-/* Some views (the Kármán altitude chart) are graphs and always stay flat. */
+/* Some views (the Kármán altitude chart, the narrow interstellar voyage strip) always stay flat. */
 const d3of = v => is3D() && !v.flat;
 const mapDef = k => MAP_DEFAULTS[k] || MAP_DEFAULTS.solar;
 
@@ -25,7 +25,7 @@ function zoomOf(cv) {
   const key = zoomKey(cv);
   if (!zooms[key]) {
     const d = mapDef(zoomType(cv));
-    const flat = key === 'flight:karman';
+    const flat = key === 'flight:karman' || zoomType(cv) === 'voyage';
     const d3 = is3D() && !flat;
     zooms[key] = {
       flat,
@@ -357,7 +357,7 @@ function zoomTag(c, v, x, y) {
 
 /* Controls under every map: 2D/3D and Reset. Everything else is done with fingers. */
 function mapCtlBar(key) {
-  const flat = key === 'flight' && S.mis && S.mis.id === 'karman';
+  const flat = key === 'voyage' || (key === 'flight' && S.mis && S.mis.id === 'karman');
   return `<div class="mapctl" data-for="${key}">` +
     `<button type="button" data-mc="dim" title="Switch between flat and 3D maps"${flat ? ' hidden' : ''}>${is3D() ? '2D' : '3D'}</button>` +
     `<button type="button" data-mc="reset" title="Reset view">Reset</button>` +

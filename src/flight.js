@@ -814,7 +814,7 @@ function drawVoyage(cv) {
   const halfLen = (w - 68) * 0.5;
   const proj = mapProj(zc, w / 2, cy, halfLen * 1.15);
 
-  const d3 = is3D();
+  const d3 = d3of(zc);
   // 3D starfield parallax around flight axis
   const parDir = isRet ? -1 : 1;
   c.save(); c.beginPath(); c.rect(10, topY, w - 20, corH); c.clip();
@@ -926,7 +926,7 @@ function drawVoyage(cv) {
 
   // acceleration centerline reference (signed)
   const aMax = Math.max(1e-6, ...Array.from({length:80}, (_, i) => Math.abs(fbAccel(i / 80))));
-  c.save(); c.strokeStyle = TC.mute; c.globalAlpha = 0.45; c.setLineDash([2, 2]); c.lineWidth = 0.9;
+  c.save(); c.strokeStyle = TC.mute; c.globalAlpha = 0.7; c.setLineDash([2, 2]); c.lineWidth = 0.9;
   c.beginPath();
   for (let i = 0; i <= 100; i++) {
     const q = i / 100, y = gB - plotH * 0.5 - (fbAccel(q) / aMax) * plotH * 0.42;
@@ -957,6 +957,15 @@ function drawVoyage(cv) {
   c.fillStyle = 'rgba(10, 14, 20, 0.95)'; c.beginPath(); c.arc(px, py, 3, 0, Math.PI * 2); c.fill();
   c.strokeStyle = phaseCol; c.lineWidth = 1.4; c.stroke();
 
+  // the same moment on the acceleration curve
+  c.fillStyle = TC.mute; c.beginPath(); c.arc(px, gB - plotH * 0.5 - (ac / aMax) * plotH * 0.42, 2.2, 0, Math.PI * 2); c.fill();
+
+  // curve names, so the two lines can be told apart
+  c.font = `400 9px ${MONO}`; c.textAlign = 'left';
+  c.fillStyle = legCol; c.fillText('v', sxOf(FB.burn) + 5, gB - plotH + 11);
+  c.fillStyle = TC.mute; c.fillText('a', sxOf(FB.burn / 2) - 2, gB - plotH * 0.73);
+  c.textAlign = 'right'; c.fillText('a = 0', gR - 3, gB - plotH * 0.5 - 4);
+
   // compact phase labels along graph axis
   c.font = `400 8.5px ${MONO}`; c.fillStyle = TC.mute;
   c.textAlign = 'center';
@@ -973,6 +982,10 @@ function drawVoyage(cv) {
     ['ACCEL', aStr, retro ? '#e0a84a' : burning ? legCol : TC.mute],
     ['PROGRESS', `${(p * 100).toFixed(1)}%`, phaseCol]
   ]);
+  // legend: a dashed stroke beside the ACCEL readout
+  c.save(); c.font = `400 9px ${MONO}`; c.strokeStyle = TC.mute; c.setLineDash([2, 2]); c.lineWidth = 1;
+  const lx = w / 2 - c.measureText('ACCEL').width / 2 - 5;
+  c.beginPath(); c.moveTo(lx - 14, h - 17.5); c.lineTo(lx, h - 17.5); c.stroke(); c.restore();
 }
 
 function drawFlight(cv) { if (cv.getAttribute('data-map') === 'voyage') drawVoyage(cv); else drawMission(cv); }

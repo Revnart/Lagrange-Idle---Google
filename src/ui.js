@@ -447,8 +447,9 @@ function vShip() {
     h += '</div>';
   } else {
     const st = G.arkStats(), near = SYSTEMS[0];
-    h += `<div class="card"><div class="t">The Ark</div><div class="arkpic ${S.ark ? '' : 'ghost'}"><i class="pic art-ark-${Math.max(1, S.ark)}"></i></div>` +
-      `<div class="d">A generation ship to carry people to other suns. Construction opens once you reach the heliopause.</div>${bar(S.ark / ARK.length)}<div class="d">Stage ${S.ark} / ${ARK.length} · mass ${st.m}${S.ark < ARK.length ? ' (planned)' : ''} · colony output +${Math.round(st.cq * 100)}%${st.sp ? ` · specialisation +${Math.round(st.sp * 100)}%` : ''}</div>` +
+    /* the picture stays pinned while the stage cards scroll under it, so building shows up at once */
+    h += `<div class="arkstick"><div class="card"><div class="row"><div class="t grow">The Ark</div><span class="tag">Stage ${S.ark} / ${ARK.length}</span></div><div class="arkpic ${S.ark ? '' : 'ghost'}"><i class="pic art-ark-${Math.max(1, S.ark)}"></i></div>${bar(S.ark / ARK.length)}</div></div>` +
+      `<div class="card"><div class="d">A generation ship to carry people to other suns. Construction opens once you reach the heliopause.</div><div class="d">Mass ${st.m}${S.ark < ARK.length ? ' (planned)' : ''} · colony output +${Math.round(st.cq * 100)}%${st.sp ? ` · specialisation +${Math.round(st.sp * 100)}%` : ''}</div>` +
       (S.ship.engine >= 5 ? `<div class="d">${near.name}: ${fmtT(G.voyageInfo(near).sec)} each way</div>` : '') + '</div>';
     ARK.forEach((a, i) => {
       const done = i < S.ark, cur = i === S.ark, open = cur || (done && ui.arkOpen === i);
@@ -460,7 +461,7 @@ function vShip() {
         if (done && S.voy) body += '<div class="d" style="color:var(--warn)">The Ark is away. Refit it when it is back at Sol.</div>';
         else for (const o of a.opts) {
           if (done && o.id === G.arkOpt(i).id) continue;
-          body += `<div class="d" style="margin-top:8px">${optText(o)}</div>` + (done ? wide(`refit:${i}.${o.id}`, G.can(G.refitCost(i)), 'Refit: ' + o.n, G.refitCost(i)) : wide('ark:' + o.id, G.can(a.cost), 'Build: ' + o.n, a.cost));
+          body += `<div class="row opt"><div class="grow"><div class="t">${o.n}</div><div class="d">${optText(o)}</div></div>` + (done ? btn(`refit:${i}.${o.id}`, G.can(G.refitCost(i)), 'Refit', G.refitCost(i)) : btn('ark:' + o.id, G.can(a.cost), 'Build', a.cost)) + '</div>';
         }
       }
       h += `<div class="card ${done ? 'done' : cur ? '' : 'locked'}"><div class="t">${a.n} ${done ? '✓' : ''}</div>${body}</div>`;

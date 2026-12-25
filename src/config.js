@@ -10,9 +10,15 @@ const CONTRACTS_ON = true;
 
 /* Current version & release notes shown once after an update.
    Bump APP_VERSION and prepend a new entry in CHANGELOG for each release. */
-const APP_VERSION = '1.21.1';
+const APP_VERSION = '1.21.2';
 const GITHUB_REPO = 'Revnart/Lagrange-Idle---Google';
 const CHANGELOG = [
+  {v:'1.21.2', title:'Ark yard', items:[
+    'The Ark picture stays on screen while you build or refit.',
+    'Ark parts list the description on the left and the costs on the right, one per line.',
+    'The interstellar flight view is always 2D.',
+    'The flight graph now names its velocity (v) and acceleration (a) curves.',
+  ]},
   {v:'1.21.1', title:'Date ruler', items:[
     'A slower date ruler replaces the slider on the Sol map, with 1 year and 30 day steps.',
     'The base card lights up when you jump to it from a planet card.',
