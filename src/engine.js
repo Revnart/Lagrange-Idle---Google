@@ -44,7 +44,7 @@ function baseUpReqMet(u, s) {
 
 function newState(now) {
   return {v:1, res:{...zeroRes(), cr:20}, run:zeroRes(), life:zeroRes(), fac:{}, up:{}, tech:{}, repeat:0,
-    drones:0, rocks:{}, ship:{engine:0}, st:{}, crew:[], recruits:0, done:{}, mis:null, ark:0, arkd:[], voy:null, col:{}, colq:{}, colSpec:{}, links:{},
+    drones:0, rocks:{}, ship:{engine:0}, st:{}, crew:[], recruits:0, done:{}, mis:null, ark:0, arkd:[], voy:null, col:{}, colq:{}, colSpec:{}, links:{}, gov:{}, tank:0,
     skills:{}, skillP:{}, skillU:{}, training:null, skillQ:[], doctrine:{}, docSwap:{},
     lp:0, lpFree:0, perks:{}, eras:0, ach:{}, taps:0, payloads:0, signals:0, offCount:0, offSec:0, offCounted:0, eraStart:0, seen:{}, pay:0, last:now, start:now, boost:0, autoAssign:true, autoPrio:'rich', ct:null};
 }
@@ -54,6 +54,13 @@ function createGame(S) {
   const G = {S, events:[], free:false};
   const emit = (type, msg) => G.events.push({type, msg});
   const has = (id) => !!S.tech[id];
+
+  G.crewEff = (c, crewx = 1) => {
+    const r = ROLES.find(r => r.id === c.role);
+    return {[r.k]: RARITY[c.r].p * r.m * (1 + 0.25 * (c.lv - 1)) * crewx};
+  };
+  /* Governor in office at a colony, or null while there is none or the new one is still on the way */
+  G.governor = id => { const g = (S.gov || {})[id]; return g && S.last >= g.at ? g : null; };
 
   /* ---------- modifiers ---------- */
   G.mods = () => {
@@ -72,11 +79,12 @@ function createGame(S) {
     for (const m of MODULES) add('ship', m.eff, S.ship[m.id] || 0);
     for (const s of STATIONS) add('station', s.eff, (S.st[s.id] || 0) * stx);
     const crewx = 1 + (groups.up.crewx || 0) + (groups.tech.crewx || 0) + (groups.skill.crewx || 0);
-    for (const c of S.crew) {
-      const r = ROLES.find(r => r.id === c.role);
-      add('crew', {[r.k]: RARITY[c.r].p * r.m * (1 + 0.25 * (c.lv - 1)) * crewx});
-    }
+    for (const c of S.crew) add('crew', G.crewEff(c, crewx));
     const colx = 1 + (groups.tech.colx || 0) + (groups.skill.colx || 0);
+    for (const id in S.gov || {}) {
+      const g = G.governor(id);
+      if (g) add('colony', G.crewEff(g, crewx));
+    }
     for (const id in S.col) {
       const sys = SYSTEMS.find(s => s.id === id);
       const [cq, sp] = (S.colq && S.colq[id]) || [0, 0];
@@ -87,6 +95,8 @@ function createGame(S) {
     for (const l of G.links()) if (l.open) {
       add('colony', {all: 0.03 * colx});
       if (l.mixed) add('colony', {all: 0.03 * colx});
+      /* a Commander governor at either end makes the link half as strong again */
+      if ([l.a, l.b].some(n => (G.governor(n.id) || {}).role === 'cmd')) add('colony', {all: (l.mixed ? 0.03 : 0.015) * colx});
     }
     add('meta', {all: 0.01}, Object.keys(S.ach).length);
     add('colony', {all: 0.04}, Object.keys(S.done).length);
@@ -453,7 +463,7 @@ function createGame(S) {
     let roll = rand() * tot, r = 0;
     while (r < 3 && roll >= ws[r]) { roll -= ws[r]; r++; }
     const pick = a => a[Math.floor(rand() * a.length)];
-    const usedNames = new Set(S.crew.map(c => c.name));
+    const usedNames = new Set([...S.crew, ...Object.values(S.gov || {})].map(c => c.name));
     const usedLast = new Set(S.crew.map(c => c.name.split(' ').slice(1).join(' ')));
     let name = '';
     for (let t = 0; t < 24; t++) {
@@ -469,7 +479,7 @@ function createGame(S) {
     S.crew.push(m); emit('good', `${RARITY[r].n} ${m.name} joined`); return m;
   };
   G.trainCost = m => ({sci: 80 * Math.pow(3.2, m.lv - 1) * (m.r + 1) * G.mods().trainc});
-  G.train = id => { const m = S.crew.find(m => m.id === id); if (!m || m.lv >= 10 || !G.can(G.trainCost(m))) return false; pay(G.trainCost(m)); m.lv++; return true; };
+  G.train = id => { const m = S.crew.find(m => m.id === id) || Object.values(S.gov || {}).find(m => m.id === id); if (!m || m.lv >= 10 || !G.can(G.trainCost(m))) return false; pay(G.trainCost(m)); m.lv++; return true; };
   G.dismiss = id => { S.crew = S.crew.filter(m => m.id !== id); };
 
   /* ---------- missions ---------- */
@@ -524,20 +534,94 @@ function createGame(S) {
     pay(G.refitCost(i)); (S.arkd = S.arkd || [])[i] = optId;
     emit('good', `${a.n} refitted`); return true;
   };
-  G.voyageInfo = sys => {
+  /* ---------- range and routes ---------- */
+  const at = id => id === 'sol' ? {id:'sol', name:'Sol', x:0, y:0, z:0} : SYSTEMS.find(s => s.id === id);
+  const gap = (a, b) => a.id === 'sol' ? b.ly : b.id === 'sol' ? a.ly : Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+  G.range = (id = 'sol') => TANKS[S.tank || 0].ly
+    + ((S.colSpec || {})[id] === 'yard' && S.col[id] ? YARD_LY : 0)
+    + ((G.governor(id) || {}).role === 'pil' ? PILOT_LY : 0);
+  const stops = target => [at('sol'), ...SYSTEMS.filter(s => S.col[s.id] && s.id !== target.id && s.ly <= DEEP_LY)];
+  /* Shortest way from Sol to the system, resting only at settled worlds. null = out of range. */
+  G.route = sys => {
+    if (sys.ly > DEEP_LY) return {path:[at('sol'), sys], ly:sys.ly};
+    const nodes = [...stops(sys), sys], best = {sol:{ly:0, path:[nodes[0]]}}, seen = new Set();
+    for (;;) {
+      let a = null;
+      for (const n of nodes) if (!seen.has(n.id) && best[n.id] && (!a || best[n.id].ly < best[a.id].ly)) a = n;
+      if (!a) return null;
+      if (a.id === sys.id) return best[a.id];
+      seen.add(a.id);
+      const reach = G.range(a.id);
+      for (const b of nodes) {
+        const d = gap(a, b);
+        if (!seen.has(b.id) && d <= reach && (!best[b.id] || best[a.id].ly + d < best[b.id].ly)) best[b.id] = {ly:best[a.id].ly + d, path:[...best[a.id].path, b]};
+      }
+    }
+  };
+  /* For an unreachable system: the tank range that would open a way there with today's colonies */
+  G.rangeNeeded = sys => {
+    const got = [at('sol')], rest = [...stops(sys).slice(1), sys];
+    let need = 0;
+    while (rest.length) {
+      let pick = null;
+      for (const a of got) {
+        const bonus = G.range(a.id) - TANKS[S.tank || 0].ly;
+        for (const b of rest) { const d = gap(a, b) - bonus; if (!pick || d < pick.d) pick = {b, d}; }
+      }
+      need = Math.max(need, pick.d);
+      if (pick.b.id === sys.id) break;
+      got.push(pick.b); rest.splice(rest.indexOf(pick.b), 1);
+    }
+    return need;
+  };
+  G.tankNext = () => TANKS[(S.tank || 0) + 1];
+  G.buyTank = () => {
+    const t = G.tankNext();
+    if (!t || !G.arkReady() || !G.can(t.cost)) return false;
+    pay(t.cost); S.tank = (S.tank || 0) + 1; emit('good', `Jump range ${t.ly} light-years`); return true;
+  };
+
+  /* ---------- governors ---------- */
+  G.sendGovernor = (sysId, crewId, now) => {
+    const sys = SYSTEMS.find(s => s.id === sysId), m = S.crew.find(c => c.id === crewId);
+    if (!sys || !m || !S.col[sysId]) return false;
+    S.crew = S.crew.filter(c => c !== m);
+    (S.gov = S.gov || {})[sysId] = {...m, sent: now, at: now + G.voyageInfo(sys).sec * 1000};
+    emit('good', `${m.name} leaves to govern ${sys.name}`); return true;
+  };
+
+  /* ---------- payloads ---------- */
+  G.loadoutNeeds = id => {
+    const l = LOADOUTS[id];
+    if (!l) return [];
+    const crew = l.crew.map(x => [].concat(x)).map(any => ({n: any.map(r => ROLES.find(y => y.id === r).n).join(' or '), ok: S.crew.some(m => any.includes(m.role))}));
+    const [sk, rank] = l.skill;
+    return [...crew, {n: `${SKILL[sk].n} ${rank}`, ok: G.skillLv(sk) >= rank, skill: sk}];
+  };
+  G.loadoutReady = id => G.loadoutNeeds(id).every(x => x.ok);
+
+  G.voyageInfo = (sys, load) => {
     const md = G.mods(), ark = G.arkStats(), c = ENGINES[S.ship.engine].speed || 0;
-    const years = c ? sys.ly / (c * fbAvg(c)) : Infinity;
+    const route = G.route(sys);
+    const years = c ? (route ? route.ly : sys.ly) / (c * fbAvg(c)) : Infinity;
     const sec = years * VOY_SEC_PER_YEAR * (ark.m / 100) * ark.t / md.voyage;
     const lv = S.col[sys.id] || 0;
     const k = (1 + Math.min(sys.ly, 60) / 12) * Math.pow(6, lv) * ark.exc;
     const cost = {cr: 1e12 * k, metal: 6e8 * k, ice: 3e8 * k * ark.ice, he3: 4e3 * k * ark.fuel};
     if (lv >= 2) cost.am = 30 * k * ark.fuel;
-    return {sec, years, cost, lv};
+    const l = LOADOUTS[load];
+    if (l) {
+      for (const r in l.add || {}) cost[r] *= 1 + l.add[r];
+      if (l.sciAdd) cost.sci = l.sciAdd * k;
+    }
+    return {sec, years, cost, lv, route};
   };
-  G.depart = (id, now) => {
-    const sys = SYSTEMS.find(s => s.id === id), v = G.voyageInfo(sys);
-    if (!G.arkReady() || S.voy || S.ship.engine < 5 || v.lv >= 5 || (sys.ly > 1000 && S.ship.engine < 6) || !G.can(v.cost)) return false;
-    pay(v.cost); S.voy = {id, start: now, end: now + v.sec * 1000, dur: v.sec * 1000, ev: {}, q: 0, min: 0}; return true;
+  G.depart = (id, now, load) => {
+    const sys = SYSTEMS.find(s => s.id === id), v = G.voyageInfo(sys, load);
+    const spec = SPECS.find(x => x.id === load);
+    if (load && (!spec || (spec.can && !spec.can(sys)) || !G.loadoutReady(load))) return false;
+    if (!G.arkReady() || S.voy || S.ship.engine < 5 || v.lv >= 5 || !v.route || (sys.ly > DEEP_LY && S.ship.engine < 6) || !G.can(v.cost)) return false;
+    pay(v.cost); S.voy = {id, start: now, end: now + v.sec * 1000, dur: v.sec * 1000, ev: {}, q: 0, min: 0, load: load || null}; return true;
   };
   /* ---------- events on the way ---------- */
   /* Events whose moment has passed, with the choice made (if any). Which two happen depends on the departure time. */
@@ -585,11 +669,11 @@ function createGame(S) {
     for (const l of G.links()) if (l.at === undefined) (S.links = S.links || {})[l.key] = now + l.ly * VOY_SEC_PER_YEAR * 1000;
   };
 
-  /* First choice is free; changing it later costs credits */
-  G.specCost = id => (S.colSpec || {})[id] ? {cr: 2.5e11 * Math.pow(6, (S.col[id] || 1) - 1)} : {};
+  /* The payload sets the specialisation on arrival. Refitting a settled world costs credits and needs the same crew and skill. */
+  G.specCost = id => ({cr: 2.5e11 * Math.pow(6, (S.col[id] || 1) - 1)});
   G.setSpec = (id, specId) => {
     const sys = SYSTEMS.find(s => s.id === id), spec = SPECS.find(x => x.id === specId);
-    if (!sys || !spec || !S.col[id] || (spec.can && !spec.can(sys)) || (S.colSpec || {})[id] === specId || !G.can(G.specCost(id))) return false;
+    if (!sys || !spec || !S.col[id] || (spec.can && !spec.can(sys)) || (S.colSpec || {})[id] === specId || !G.loadoutReady(specId) || !G.can(G.specCost(id))) return false;
     pay(G.specCost(id)); (S.colSpec = S.colSpec || {})[id] = specId; return true;
   };
 
@@ -600,7 +684,7 @@ function createGame(S) {
     if (!G.canEra()) return false;
     const g = G.lpGain(), old = {...S};
     const fresh = newState(now);
-    for (const k of ['life','col','colq','colSpec','links','perks','skills','skillP','skillU','training','skillQ','doctrine','ach','taps','payloads','signals','offCount','offSec','offCounted','start','seen','ct']) fresh[k] = old[k];
+    for (const k of ['life','col','colq','colSpec','links','gov','perks','skills','skillP','skillU','training','skillQ','doctrine','ach','taps','payloads','signals','offCount','offSec','offCounted','start','seen','ct']) fresh[k] = old[k];
     fresh.lp = old.lp + g; fresh.lpFree = old.lpFree + g; fresh.eras = old.eras + 1; fresh.eraStart = now; fresh.voy = null;
     if (old.perks.vet) { fresh.crew = old.crew; fresh.recruits = old.recruits; }
     if (old.perks.mind) {
@@ -660,6 +744,7 @@ function createGame(S) {
       const ark = G.arkStats(), old = (S.colq = S.colq || {})[sys.id] || [0, 0];
       S.colq[sys.id] = [Math.max(old[0], ark.cq + (done.q || 0)), Math.max(old[1], ark.sp)];
       S.voy = {id: sys.id, start: rStart, end: rStart + dur, ret: true};
+      if (done.load) (S.colSpec = S.colSpec || {})[sys.id] = done.load;
       startLinks(rStart);
       emit('colony', sys.id);
     }

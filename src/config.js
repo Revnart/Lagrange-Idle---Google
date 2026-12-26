@@ -10,9 +10,16 @@ const CONTRACTS_ON = true;
 
 /* Current version & release notes shown once after an update.
    Bump APP_VERSION and prepend a new entry in CHANGELOG for each release. */
-const APP_VERSION = '1.23.0';
+const APP_VERSION = '1.24.0';
 const GITHUB_REPO = 'Revnart/Lagrange-Idle---Google';
 const CHANGELOG = [
+  {v:'1.24.0', title:'Jump range & governors', items:[
+    'The Ark now has a jump range. Extend its fuel tanks or hop through your colonies.',
+    'Routes are planned for you and drawn on the star map.',
+    'Tap a star to open its colony card, and send a crew member there as governor.',
+    'Choose a payload before departure: it sets what the colony does and needs the right crew and skill.',
+    'New Routes view on the star map. The real-position view is still there under Sky.'
+  ]},
   {v:'1.23.0', title:'Unified Sol map & flight logs', items:[
     'Missions now fly on the same real elliptical Sol system map as Bases, with trajectories, gravity-assist rings, Lagrange points and clickable planet cards.',
     'Redesigned interstellar voyage events into compact, scientifically grounded flight contingencies with a Hold nominal profile option.',

@@ -310,6 +310,21 @@ const VOY_EVENTS = [
 ];
 const VOY_EVENT_AT = [0.3, 0.65];
 
+/* Ark fuel tanks set the longest single jump (light-years). A jump starts at Sol or at a settled world.
+   Tanks are part of the Ark, so a new era starts again from the first level. */
+const TANKS = [
+  {ly:8, n:'Base tanks'},
+  {ly:12, n:'Twin tanks', cost:{cr:4e12,metal:4e9,he3:1e4}},
+  {ly:16, n:'Cryogenic cluster', cost:{cr:2e13,metal:2e10,he3:4e4}},
+  {ly:20, n:'Drop tank ring', cost:{cr:1e14,metal:1e11,he3:1.5e5}},
+  {ly:27, n:'Magnetic confinement bunkers', cost:{cr:8e14,metal:6e11,he3:8e5}},
+  {ly:35, n:'Deep-range reservoir', cost:{cr:6e15,metal:4e12,he3:4e6}}
+];
+/* Extra jump range when starting from a shipyard colony, or from one governed by a pilot */
+const YARD_LY = 3, PILOT_LY = 2;
+/* Beyond this distance there are no stepping stones: the expedition flies direct on antimatter */
+const DEEP_LY = 1000;
+
 /* Colonies (and Sol) closer than this trade with each other. A link opens after light has crossed the gap. */
 const LINK_LY = 12;
 
@@ -329,6 +344,17 @@ const SPECS = [
   {id:'gas',n:'Gas harvest',why:'needs a giant planet',can:s => s.planets.some(p => p.m >= 14),eff:() => ({he3:0.25, am:0.15})},
   {id:'yard',n:'Shipyard',why:'faster Ark, best close to Sol',eff:s => ({voyage:s.ly <= 10 ? 0.06 : s.ly <= 20 ? 0.04 : 0.02})}
 ];
+
+/* Ark payloads, one per specialisation, chosen before departure. crew = roles needed aboard your agency
+   (every entry; a list inside an entry means any of them), skill = [id, rank], add = extra cost as a share of the flight
+   (sciAdd = science per unit of flight cost). Balance later. */
+const LOADOUTS = {
+  mine:{n:'Mining rigs', crew:['geo','eng'], skill:['e2',3], add:{metal:0.5}},
+  sci:{n:'Observatory', crew:['sci'], skill:['s2',3], sciAdd:4e8},
+  trade:{n:'Trade post', crew:[['cmd','pao']], skill:['o1',3], add:{cr:0.5}},
+  gas:{n:'Gas scoops', crew:['nuc'], skill:['e3',3], add:{he3:0.5}},
+  yard:{n:'Orbital dock', crew:['eng','pil'], skill:['e8',3], add:{metal:0.3, he3:0.3}}
+};
 
 /* Legacy perks, bought with Legacy points; they survive every reset.
    c = first price, g = price growth per level, max = level cap.

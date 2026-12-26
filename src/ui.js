@@ -8,7 +8,7 @@ let panelInfo = true;
 try { panelInfo = localStorage.getItem(INFO_KEY) !== '0'; } catch (e) {}
 /* On/off choices made in ⚙ › Settings. Kept per device, outside the save file. */
 const PREF_KEY = 'lagrange.prefs.v1';
-const prefs = {haptics:true, tapBuzz:true, anim:true, maps3d:true, stars:true, floats:true, awake:false, popups:true, welcome:true, facts:true, swipe:true, nMis:true, nVoy:true, nSkill:true, orbitron:false};
+const prefs = {starPlan:true, haptics:true, tapBuzz:true, anim:true, maps3d:true, stars:true, floats:true, awake:false, popups:true, welcome:true, facts:true, swipe:true, nMis:true, nVoy:true, nSkill:true, orbitron:false};
 try { const p = JSON.parse(localStorage.getItem(PREF_KEY)) || {}; for (const k in prefs) if (typeof p[k] === 'boolean') prefs[k] = p[k]; } catch (e) {}
 /* Short, soft pulses (ms on, pause, on…). The browser ignores them on devices without a motor. */
 const BUZZ = {tap:8, soft:12, payload:[18, 60, 28], signal:[10, 50, 10], done:[20, 90, 20], big:[25, 80, 25, 80, 40]};
@@ -338,7 +338,7 @@ function vBase(rt) {
 
 /* Shared notification dot helpers so bottom nav and sub-tabs stay in sync */
 const basesDot = () => STATIONS.some(x => G.stQuote(x.id).ok);
-const starsDot = () => G.voyEvents(now()).some(e => !e.chosen) || G.arkReady() && !S.voy && S.ship.engine >= 5 && SYSTEMS.some(y => { const v = G.voyageInfo(y); return v.lv < 5 && (y.ly <= 1000 || S.ship.engine >= 6) && G.can(v.cost); });
+const starsDot = () => G.voyEvents(now()).some(e => !e.chosen) || G.arkReady() && !S.voy && S.ship.engine >= 5 && SYSTEMS.some(y => { const v = G.voyageInfo(y); return v.lv < 5 && !!v.route && (y.ly <= 1000 || S.ship.engine >= 6) && G.can(v.cost); });
 const crewDot = md => !!S.done.leo && S.crew.length < md.slots && G.can(G.recruitCost());
 const legacyDot = md => PERKS.some(p => (S.perks[p.id] || 0) < p.max && !perkWasted(p.id, md) && S.lpFree >= G.perkCost(p));
 
@@ -371,12 +371,15 @@ function vMap() {
   } else {
     if (S.voy) h += `<div class="flight-wrap"><canvas class="map flight" data-map="voyage" style="aspect-ratio:16/9"></canvas>${mapCtlBar('voyage')}</div><div class="d" style="margin-bottom:8px">${S.voy.ret ? 'Return leg to Sol: the Ark flips halfway to decelerate back into home orbit before launching again.' : 'Flip-and-burn: steady thrust, coast, a 180° turn at midpoint, then steady braking into orbit. Returns automatically in the same time.'}</div>`;
     h += eventCards();
-    h += `<div class="panel"><div class="ph">Local stellar neighborhood // ${prefs.maps3d ? '3D equatorial map' : 'Equatorial projection'}</div><canvas class="map" data-map="stars"></canvas>${mapCtlBar('stars')}<div class="pf">${prefs.maps3d ? 'Real 3D star coordinates around Sol (log scale: 10, 20, 40 ly rings). Pinch to zoom, drag with two fingers to rotate, tap a star to select.' : 'Real stars around the Sun, seen from above the celestial equator (10, 20, 40 ly rings). Pinch or scroll to zoom, tap a star to select.'}</div></div>`;
+    const seg = (val, label) => `<button type="button" class="${prefs.starPlan === val ? 'on' : ''}" data-a="starview:${val ? 1 : 0}">${label}</button>`;
+    h += `<div class="panel"><div class="ph">${prefs.starPlan ? 'Jump network // not to scale' : 'Local stellar neighborhood // real positions'}</div><div class="viewseg">${seg(true, 'Routes')}${seg(false, 'Sky')}</div><canvas class="map" data-map="stars"></canvas>${mapCtlBar('stars')}<div class="pf">` +
+      (prefs.starPlan ? `<span style="color:var(--ok)">● settled</span> · ○ in range · <span style="color:var(--mute)">grey: out of range (${TANKS[S.tank || 0].ly} ly jumps)</span> · <span style="color:var(--gold)">gold centre: governor</span>. Tap a star to see its route.`
+        : `Real star coordinates around Sol (log scale: 10, 20, 40 ly rings). ${prefs.maps3d ? 'Drag with two fingers to rotate.' : ''} Tap a star to select.`) + '</div></div>';
     const sys = SYSTEMS.find(x => x.id === ui.sys);
     if (sys) h += sysCard(sys);
     h += networkBlock();
     h += '<h2>Known systems<span>' + Object.keys(S.col).length + ' / ' + SYSTEMS.length + ' settled</span></h2><div class="bgrid">';
-    h += SYSTEMS.map(x => `<button class="card" style="display:block;width:100%;text-align:left" data-a="sys:${x.id}"><div class="row"><div class="grow"><div class="t">${x.name}</div><div class="d">${x.ly} ly · ${x.spec} · ${x.planets.length} planet${x.planets.length > 1 ? 's' : ''}${(S.colSpec || {})[x.id] ? ' · ' + SPECS.find(p => p.id === S.colSpec[x.id]).n : ''}</div></div><span class="tag" style="color:${S.col[x.id] ? 'var(--ok)' : 'var(--mute)'}">${S.col[x.id] ? `Level ${S.col[x.id]} / 5` : 'Unsettled · max 5'}</span></div></button>`).join('');
+    h += SYSTEMS.map(x => `<button class="card" style="display:block;width:100%;text-align:left" data-a="sys:${x.id}"><div class="row"><div class="grow"><div class="t">${x.name}</div><div class="d">${x.ly} ly · ${x.spec} · ${x.planets.length} planet${x.planets.length > 1 ? 's' : ''}${(S.colSpec || {})[x.id] ? ' · ' + SPECS.find(p => p.id === S.colSpec[x.id]).n : ''}${(S.gov || {})[x.id] ? ' · Gov. ' + S.gov[x.id].name : ''}${!S.col[x.id] && !G.route(x) ? ' · out of range' : ''}</div></div><span class="tag" style="color:${S.col[x.id] ? 'var(--ok)' : 'var(--mute)'}">${S.col[x.id] ? `Level ${S.col[x.id]} / 5` : 'Unsettled · max 5'}</span></div></button>`).join('');
     h += '</div>';
   }
   return h;
@@ -429,28 +432,83 @@ function networkBlock() {
   return `<h2>Colony network<span>${links.filter(l => l.open).length} / ${links.length} links open</span></h2><div class="card"><div class="d">Worlds within ${LINK_LY} light-years trade: +3% all production per link, +6% if both have different specialisations.</div>` +
     links.map(l => `<div class="d" style="margin-top:4px;color:var(--${l.open ? 'ok' : 'mute'})">${l.a.name} ↔ ${l.b.name} · ${l.ly.toFixed(1)} ly · ${l.open ? (l.mixed ? '+6%' : '+3%') : l.at === undefined ? 'waiting' : 'signal arrives in ' + fmtT((l.at - now()) / 1000)}</div>`).join('') + '</div>';
 }
+const specEff = (x, sys, lv) => {
+  const colx = 1 + ((G.mods().groups.tech.colx) || 0) + ((G.mods().groups.skill.colx) || 0), sp = 1 + (((S.colq || {})[sys.id] || [0, 0])[1]);
+  return Object.entries(x.eff(sys)).map(([k, v]) => `+${Math.round(v * lv * colx * sp * 100)}% ${SPEC_OUT[k]}`).join(', ');
+};
+const needsHTML = id => G.loadoutNeeds(id).map(x => `<span class="${x.ok ? 'ok' : 'warn'}">${x.ok ? '✓' : '✗'} ${x.n}</span>`).join(' · ');
+const specsFor = sys => SPECS.filter(x => !x.can || x.can(sys));
+/* The payload picked for the next flight to this system; anything no longer allowed falls back to settlers only */
+const loadFor = sys => {
+  const id = ui.load && ui.load.sys === sys.id ? ui.load.id : (S.colSpec || {})[sys.id];
+  return id && specsFor(sys).some(x => x.id === id) && G.loadoutReady(id) ? id : null;
+};
+function loadBlock(sys) {
+  const cur = loadFor(sys), lv = (S.col[sys.id] || 0) + 1, own = (S.colSpec || {})[sys.id];
+  const card = (id, name, text, needs) => `<button type="button" class="load ${cur === id ? 'on' : ''}" data-a="load:${sys.id}.${id || ''}"${id && !G.loadoutReady(id) ? ' aria-disabled="true"' : ''}><b>${cur === id ? '● ' : '○ '}${name}</b><span>${text}</span>${needs ? `<span>${needs}</span>` : ''}</button>`;
+  return '<div class="t" style="margin-top:10px">Payload for this flight</div><div class="d">Sets what the colony will do. Effects shown for level ' + lv + '.</div>' +
+    card(null, 'Settlers only', own ? 'Keeps the current specialisation.' : 'No specialisation, no extra cost.') +
+    specsFor(sys).map(x => card(x.id, `${LOADOUTS[x.id].n} → ${x.n}`, specEff(x, sys, lv), needsHTML(x.id))).join('');
+}
 function specBlock(sys) {
   if (!S.col[sys.id]) return '';
-  const cur = (S.colSpec || {})[sys.id], colx = 1 + ((G.mods().groups.tech.colx) || 0) + ((G.mods().groups.skill.colx) || 0), sp = 1 + (((S.colq || {})[sys.id] || [0, 0])[1]);
-  const text = x => Object.entries(x.eff(sys)).map(([k, v]) => `+${Math.round(v * S.col[sys.id] * colx * sp * 100)}% ${SPEC_OUT[k]}`).join(', ');
-  let h = `<div class="t" style="margin-top:10px">Specialisation</div><div class="d">${cur ? 'Changing it costs credits.' : 'Choose one. The first choice is free.'}</div>`;
-  for (const x of SPECS) {
-    if (x.can && !x.can(sys)) continue;
-    h += x.id === cur ? `<div class="d" style="color:var(--ok);margin-top:8px">✓ ${x.n}: ${text(x)}</div>`
-      : `<div class="d" style="margin-top:8px">${text(x)} · ${x.why}</div>` + wide(`spec:${sys.id}.${x.id}`, G.can(G.specCost(sys.id)), x.n, G.specCost(sys.id));
+  const cur = SPECS.find(x => x.id === (S.colSpec || {})[sys.id]);
+  let h = '<div class="t" style="margin-top:10px">Specialisation</div>' +
+    (cur ? `<div class="d" style="color:var(--ok)">✓ ${cur.n}: ${specEff(cur, sys, S.col[sys.id])}</div>` : '<div class="d">None yet. Send a payload with the next flight, or refit on site.</div>');
+  if (ui.refit !== sys.id) return h + `<button class="link-btn" data-a="specopen:${sys.id}">Refit on site</button>`;
+  for (const x of specsFor(sys)) {
+    if (x === cur) continue;
+    h += `<div class="d" style="margin-top:8px">${specEff(x, sys, S.col[sys.id])}<br>${needsHTML(x.id)}</div>` + wide(`spec:${sys.id}.${x.id}`, G.loadoutReady(x.id) && G.can(G.specCost(sys.id)), x.n, G.specCost(sys.id));
   }
-  return h;
+  return h + '<button class="link-btn" data-a="specopen:">Close</button>';
+}
+const rarityTag = c => `<span class="tag" style="color:${RARITY[c.r].c}">${RARITY[c.r].n}</span>`;
+const effText = c => Object.entries(G.crewEff(c, 1 + (G.mods().groups.up.crewx || 0) + (G.mods().groups.tech.crewx || 0) + (G.mods().groups.skill.crewx || 0)))
+  .map(([k, v]) => `+${Math.round(v * 100)}% ${ROLES.find(r => r.id === c.role).t}`).join(', ');
+const roleExtra = c => c.role === 'pil' ? ` · +${PILOT_LY} ly jump range from here` : c.role === 'cmd' ? ' · colony links +50%' : '';
+function govBlock(sys) {
+  if (!S.col[sys.id]) return '';
+  const g = (S.gov || {})[sys.id];
+  let h = '<div class="t" style="margin-top:10px">Governor</div>';
+  if (!g) h += '<div class="d">Nobody yet. A governor leaves your crew for good and settles here.</div>';
+  else {
+    const away = S.last < g.at;
+    h += `<div class="row"><div class="grow"><div class="t">${g.name}</div><div class="d">${ROLES.find(r => r.id === g.role).n} · level ${g.lv} / 10</div></div>${rarityTag(g)}</div>` +
+      `<div class="d" style="color:var(--${away ? 'warn' : 'ok'})">${away ? 'On the way · arrives in ' + fmtT((g.at - now()) / 1000) : 'In office'} · ${effText(g)}${roleExtra(g)}</div>` +
+      (g.lv < 10 ? wide('train:' + g.id, G.can(G.trainCost(g)), 'Train to level ' + (g.lv + 1), G.trainCost(g)) : '');
+  }
+  if (!S.crew.length) return h + '<div class="d">No crew aboard to send. Recruit in HQ › Crew.</div>';
+  if (ui.govPick !== sys.id) return h + `<button class="link-btn" data-a="govpick:${sys.id}">${g ? 'Replace governor' : 'Choose governor'}</button>`;
+  h += `<div class="d" style="margin-top:6px">The journey takes ${fmtT(G.voyageInfo(sys).sec)}.${g ? ` ${g.name} retires as soon as you send a successor.` : ''}</div>`;
+  for (const c of S.crew) {
+    const key = sys.id + '.' + c.id;
+    h += `<div class="row opt"><div class="grow"><div class="t">${c.name}</div><div class="d"><span style="color:${RARITY[c.r].c}">${RARITY[c.r].n}</span> · ${ROLES.find(r => r.id === c.role).n} · lv ${c.lv}<br>${effText(c)}${roleExtra(c)}</div></div>${btn('gov:' + key, true, ui.confirm === 'gov:' + key ? 'Confirm' : 'Send')}</div>`;
+  }
+  return h + `<button class="link-btn" data-a="govpick:">Cancel</button>`;
+}
+function routeBlock(sys, v) {
+  if (sys.ly > DEEP_LY) return '<div class="d" style="margin-top:6px">Deep-space expedition: flies direct, no stops.</div>';
+  if (!v.route) return `<div class="d" style="color:var(--warn);margin-top:6px">Out of range. Needs ${Math.ceil(G.rangeNeeded(sys))} ly tanks (now ${TANKS[S.tank || 0].ly} ly), or settle a world in between.</div>`;
+  return `<div class="d" style="margin-top:6px">Route: <b style="color:var(--text)">${v.route.path.map(n => n.name).join(' → ')}</b> · ${v.route.ly.toFixed(1)} ly, ${v.route.path.length - 1} jump${v.route.path.length > 2 ? 's' : ''}</div>`;
+}
+function linksOf(sys) {
+  return G.links().filter(l => l.a.id === sys.id || l.b.id === sys.id)
+    .map(l => `${(l.a.id === sys.id ? l.b : l.a).name} (${l.ly.toFixed(1)} ly${l.open ? '' : ', waiting for signal'})`).join(', ');
 }
 function sysCard(sys) {
   const v = G.voyageInfo(sys), lv = v.lv;
-  let h = `<div class="card" style="border-color:var(--blue)"><div class="t">${sys.name}</div><div class="d">${sys.con} · ${sys.ly} light-years · ${sys.spec}<br>A message there and back takes ${(2 * sys.ly).toFixed(1)} years</div><p class="d" style="margin:6px 0">${sys.note}</p>`;
+  let h = `<div class="card" id="syscard" style="border-color:var(--blue)"><div class="t">${sys.name}</div><div class="d">${sys.con} · ${sys.ly} light-years · ${sys.spec}<br>A message there and back takes ${(2 * sys.ly).toFixed(1)} years</div><p class="d" style="margin:6px 0">${sys.note}</p>`;
   h += sys.planets.map(p => `<div class="d">● <b style="color:var(--text)">${p.n}</b> ${[p.m && (p.m > 100 ? (p.m / 317.8).toFixed(2) + ' Jupiter masses' : p.m + ' Earth masses'), p.r && p.r + ' Earth radii', p.p && 'year ' + (p.p > 1000 ? (p.p / 365.25).toFixed(1) + ' yr' : p.p + ' d')].filter(Boolean).join(' · ')}</div>`).join('');
   h += `<div class="fact">Colony level ${lv} / 5 · +${Math.round(8 * sys.planets.length * (1 + ((S.colq || {})[sys.id] || [0])[0]) * (1 + (G.mods().groups.tech.colx || 0) + (G.mods().groups.skill.colx || 0)))}% all production per level.</div>`;
+  if (S.col[sys.id]) h += `<div class="d">Jump range from here: ${G.range(sys.id)} ly<br>Trade links: ${linksOf(sys) || 'none'}</div>`;
+  h += govBlock(sys);
+  h += routeBlock(sys, v);
   if (S.voy && S.voy.id === sys.id) h += bar((now() - S.voy.start) / (S.voy.end - S.voy.start)) + `<div class="d">${S.voy.ret ? 'Ark returning to Sol' : 'Ark outbound'} · ${fmtT((S.voy.end - now()) / 1000)}</div>`;
   else if (!G.arkReady()) h += '<div class="d" style="color:var(--warn);margin-top:8px">Build the Ark first (Ship › Interstellar).</div>';
   else if (S.ship.engine < 5) h += '<div class="d" style="color:var(--warn);margin-top:8px">Needs a fusion drive.</div>';
+  else if (!v.route) h += '';
   else if (sys.ly > 1000 && S.ship.engine < 6) h += '<div class="d" style="color:var(--warn);margin-top:8px">Too far for fusion. Needs the antimatter drive.</div>';
-  else if (lv < 5) h += `<div class="d" style="margin-top:6px">One way, cruising at ${ENGINES[S.ship.engine].speed * 100}% c: ${fmt(v.years)} years · return leg takes ${fmtT(v.sec)}</div>` + wide('voy:' + sys.id, !S.voy && G.can(v.cost), S.voy ? (S.voy.ret ? 'Ark returning to Sol' : 'Ark is busy') : (lv ? 'Send reinforcements' : 'Send the Ark') + ' · ' + fmtT(v.sec) + ' each way', v.cost);
+  else if (lv < 5) h += (S.voy ? '' : loadBlock(sys)) + `<div class="d" style="margin-top:6px">One way, cruising at ${ENGINES[S.ship.engine].speed * 100}% c: ${fmt(v.years)} years · return leg takes ${fmtT(v.sec)}</div>` + wide('voy:' + sys.id, !S.voy && G.can(v.cost), S.voy ? (S.voy.ret ? 'Ark returning to Sol' : 'Ark is busy') : (lv ? 'Send reinforcements' : 'Send the Ark') + ' · ' + fmtT(v.sec) + ' each way', G.voyageInfo(sys, loadFor(sys)).cost);
   return h + specBlock(sys) + '</div>';
 }
 
@@ -490,6 +548,9 @@ function vShip() {
       }
       h += `<div class="card ${done ? 'done' : cur ? '' : 'locked'}"><div class="t">${a.n} ${done ? '✓' : ''}</div>${body}</div>`;
     });
+    const tn = G.tankNext();
+    h += `<div class="card ${!tn ? 'done' : G.arkReady() ? '' : 'locked'}"><div class="row"><div class="grow"><div class="t">Fuel tanks: ${TANKS[S.tank || 0].n}</div><div class="d">Longest single jump: ${TANKS[S.tank || 0].ly} ly</div></div><span class="tag">${(S.tank || 0) + 1} / ${TANKS.length}</span></div>${segBar((S.tank || 0) + 1, TANKS.length)}` +
+      (tn ? `<div class="fact">Next: <b>${tn.n}</b>, ${tn.ly} ly jumps.</div>` + (G.arkReady() ? wide('tank', G.can(tn.cost), 'Extend range', tn.cost) : '<div class="d">Finish the Ark first.</div>') : '') + '</div>';
     if (G.arkReady()) h += '<div class="card"><div class="d">The Ark is ready. Choose a destination on Map › Stars.</div></div>';
   }
   return h;
@@ -1752,7 +1813,75 @@ function starAt(s, m, v) {
   const [wx, wy, wz] = starXYZ(s, m);
   return proj(wx, wy, wz);
 }
+/* Plan view: a schematic, not to scale. Direction around Sol follows the sky, spread out so names never pile up;
+   distance from Sol grows with light-years. The far expedition sits in its own corner. */
+const SHORT = {proxima:'Proxima', barnard:'Barnard', lalande:'Lalande', teegarden:'Teegarden', tauceti:'Tau Ceti', gj876:'Gliese 876', gj581:'Gliese 581', trappist:'TRAPPIST-1'};
+const PLAN_ORDER = SYSTEMS.filter(s => s.ly <= DEEP_LY).sort((a, b) => Math.atan2(a.y, a.x) - Math.atan2(b.y, b.x));
+function planXY(s, m) {
+  if (s.id === 'sol') return [0, 0];
+  if (s.ly > DEEP_LY) return [m * 0.66, m * 0.82];
+  const a = PLAN_ORDER.indexOf(s) / PLAN_ORDER.length * Math.PI * 2;
+  const r = m * (0.24 + 0.56 * Math.log(s.ly / 4) / Math.log(55 / 4));
+  return [Math.cos(a) * r, Math.sin(a) * r];
+}
+function drawPlan(cv) {
+  const [c, w] = fit(cv), m = w / 2, v = zoomOf(cv);
+  v.top = 0; v.bot = 0;
+  const proj = mapProj(v, m, m, m);
+  const pos = s => proj(...planXY(s, m));
+  const line = (a, b, col, width, dash, alpha = 1) => {
+    const p = pos(a), q = pos(b);
+    c.save(); c.strokeStyle = col; c.lineWidth = width; c.globalAlpha = alpha; c.setLineDash(dash || []);
+    c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(q[0], q[1]); c.stroke(); c.restore();
+  };
+  const routes = new Map(SYSTEMS.map(s => [s.id, G.route(s)]));
+  const targetId = S.voy ? S.voy.id : ui.sys, way = routes.get(targetId);
+  /* only the last jump of each route: a tree from Sol, not every possible pair */
+  for (const s of SYSTEMS) {
+    const r = routes.get(s.id);
+    if (!r || s.ly > DEEP_LY) continue;
+    const from = r.path[r.path.length - 2], to = r.path[r.path.length - 1];
+    if (S.col[s.id]) line(from, to, TC.ok, 1.4, null, 0.75);
+    else line(from, to, TC.acc, 1, [3, 4], 0.7);
+  }
+  if (way) for (let i = 1; i < way.path.length; i++) line(way.path[i - 1], way.path[i], TC.text, 2.2, S.col[way.path[i].id] ? null : [6, 4]);
+
+  const taken = [];
+  const sol = proj(0, 0);
+  mapDot(c, sol[0], sol[1], 7, MAP_SUN);
+  taken.push([sol[0] - 9, sol[1] - 9, 18, 18]);
+  for (const s of SYSTEMS) {
+    const [x, y] = pos(s), own = !!S.col[s.id], open = !!routes.get(s.id);
+    if (own) mapDot(c, x, y, 6, TC.ok);
+    else { c.strokeStyle = open ? TC.text : TC.mute; c.globalAlpha = open ? 1 : 0.6; c.lineWidth = open ? 1.6 : 1; c.beginPath(); c.arc(x, y, 5, 0, 7); c.stroke(); c.globalAlpha = 1; }
+    if (s.id === targetId) { c.strokeStyle = TC.text; c.lineWidth = 1.4; c.beginPath(); c.arc(x, y, 11, 0, 7); c.stroke(); }
+    if ((S.gov || {})[s.id]) mapDot(c, x, y, 2.2, MAP_SUN);
+    taken.push([x - 7, y - 7, 14, 14]);
+  }
+  c.lineWidth = 1;
+  const rank = s => s.id === targetId ? 0 : routes.get(s.id) && !S.col[s.id] ? 1 : S.col[s.id] ? 2 : 3;
+  mapLabel(c, taken, w, sol[0], sol[1], 10, [{text:'SOL', font:'600 11px CourierPrime, monospace', col:MAP_SUN}], true);
+  for (const s of [...SYSTEMS].sort((a, b) => rank(a) - rank(b))) {
+    const [x, y] = pos(s);
+    if (x < -4 || x > w + 4 || y < -4 || y > w + 4) continue;
+    const off = !routes.get(s.id);
+    const lines = [{text:SHORT[s.id] || s.name, font:(s.id === targetId ? '600 11px' : '11px') + ' CourierPrime, monospace', col:off ? TC.mute : TC.text}];
+    if (s.id === targetId || !S.col[s.id]) lines.push({text:`${s.ly} ly`, font:'9px CourierPrime, monospace', col:TC.mute});
+    mapLabel(c, taken, w, x, y, 9, lines, true);
+  }
+  if (S.voy) {
+    const t = SYSTEMS.find(s => s.id === S.voy.id), path = (routes.get(t.id) || {path:[{id:'sol'}, t]}).path;
+    const p = Math.max(0, Math.min(1, (now() - S.voy.start) / (S.voy.end - S.voy.start))), q = S.voy.ret ? 1 - p : p;
+    const pts = path.map(pos), lens = pts.slice(1).map((b, i) => Math.hypot(b[0] - pts[i][0], b[1] - pts[i][1]));
+    let left = q * lens.reduce((a, b) => a + b, 0), i = 0;
+    while (i < lens.length - 1 && left > lens[i]) left -= lens[i++];
+    const f = lens[i] ? left / lens[i] : 0;
+    mapDot(c, pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f, 4, MAP_SUN);
+  }
+  zoomTag(c, v, w - 8, w - 8);
+}
 function drawStars(cv) {
+  if (prefs.starPlan) return drawPlan(cv);
   const [c, w] = fit(cv), m = w / 2;
   const v = zoomOf(cv);
   v.top = 0; v.bot = 0;
@@ -1813,6 +1942,13 @@ function drawStars(cv) {
       c.fillRect(o.fx - 0.9, o.fy - 0.9, 1.8, 1.8);
     }
     c.restore();
+  }
+
+  const sel = SYSTEMS.find(s => s.id === targetId), way = sel && sel.ly <= DEEP_LY && G.route(sel);
+  if (way && way.path.length > 2) {
+    c.save(); c.strokeStyle = TC.acc; c.lineWidth = 1.6; c.setLineDash([5, 4]); c.beginPath();
+    way.path.forEach((n, i) => { const p = n.id === 'sol' ? solP : proj(...starXYZ(n, m)); c[i ? 'lineTo' : 'moveTo'](p[0], p[1]); });
+    c.stroke(); c.restore();
   }
 
   if (S.voy) {
@@ -2035,7 +2171,7 @@ function drain() {
       const retNote = S.voy && S.voy.ret && S.voy.id === s.id ? `<p class="d">The Ark is returning to Sol (${fmtT((S.voy.end - now()) / 1000)}) before its next launch.</p>` : '';
       buzz('done');
       if (!prefs.popups) toast(`Ark arrived at ${s.name}`, 'big');
-      else modal(`<h3>${s.name}</h3><p>The Ark has arrived, ${s.ly} light-years from home. Colony level ${S.col[s.id]}.</p><p>+${8 * s.planets.length}% all production per level</p>${(S.colSpec || {})[s.id] ? '' : '<p class="d">Choose a specialisation in Map › Stars.</p>'}${lab}${retNote}`);
+      else modal(`<h3>${s.name}</h3><p>The Ark has arrived, ${s.ly} light-years from home. Colony level ${S.col[s.id]}.</p><p>+${8 * s.planets.length}% all production per level</p>${(S.colSpec || {})[s.id] ? '' : '<p class="d">No specialisation yet. Send a payload next time.</p>'}${lab}${retNote}`);
       if (prefs.nVoy) sendNotif('Lagrange Idle — Ark arrived', `${s.name} reached (colony level ${S.col[s.id]}). Returning to Sol.`, `col-${S.eras}-${s.id}-${S.col[s.id]}`);
       scheduleNotifs();
     } else if (e.type === 'arkback') {
@@ -2061,7 +2197,10 @@ function milestone(count, buy) {
   const before = count(); buy(); const after = count();
   if (MILES.some(m => before < m && after >= m)) buzz('signal');
 }
+/* Bring the colony card into view once it has been drawn */
+const showSys = () => setTimeout(() => { const el = $('#syscard'); if (el) el.scrollIntoView({block: 'start', behavior: 'smooth'}); }, 30);
 const ACTIONS = {
+  starview:v => { setPref('starPlan', v === '1'); },
   rock:v => { const a = ROCKS.find(x => x.id === v); if (a) modal(rockCard(a)); },
   sky:v => { setSkyDays(+v ? skyDays + +v : 0); },
   gobase:v => { ACTIONS.close(); flash = {id: v, until: now() + 2600}; ui.tab = 'map'; ui.sub.map = 'sol'; setTimeout(() => { const el = $('#b-' + v); if (el) el.scrollIntoView({block: 'center'}); }, 60); },
@@ -2072,13 +2211,16 @@ const ACTIONS = {
   skdoc:v => { if (G.activateDoctrine(v)) save(); },
   mode:v => { ui.mode = v === 'max' ? v : +v; },
   goskill:v => { ui.tab = 'lab'; ui.sub.lab = 'skill'; if (SKILL[v]) { ui.skBranch = SKILL[v].b; ui.skSel[SKILL[v].b] = v; } else if (v) ui.skBranch = v; },
-  sys:v => { ui.sys = v; $('#view').scrollTop = 0; },
+  sys:v => { ui.sys = v; ui.govPick = null; showSys(); },
+  tank:() => { if (G.buyTank()) { buzz('done'); save(); } }, govpick:v => { ui.govPick = v || null; },
+  gov:(v, c) => { if (c !== 'gov:' + v) return 'gov:' + v; const [s, id] = v.split('.'); if (G.sendGovernor(s, id, now())) { buzz('soft'); ui.govPick = null; save(); } },
   fac:v => milestone(() => S.fac[v] || 0, () => G.buyFac(v, ui.mode)), up:v => { if (G.buyUp(v)) buzz('soft'); }, drone:() => milestone(() => S.drones, () => G.buyDrone(ui.mode)), add:v => G.assign(v, 1), rm:v => G.assign(v, -1), auto:() => G.autoFill(), aprio:v => G.setAutoPrio(v),
   go:v => { if (G.launch(v, now())) { buzz('payload'); toast('Liftoff!'); scheduleNotifs(); } }, eng:() => { if (G.upgradeEngine()) buzz('done'); }, mod:v => G.buyMod(v), st:v => G.buildStation(v), ark:v => { if (G.buildArk(v)) buzz('big'); }, refit:v => { const [i, o] = v.split('.'); if (G.refit(+i, o)) { buzz('done'); ui.arkOpen = null; } }, arkopen:v => { ui.arkOpen = ui.arkOpen === +v ? null : +v; },
   ev:v => { const [i, c] = v.split('.'); if (G.voyChoose(+i, c, now())) { buzz('soft'); save(); scheduleNotifs(); } },
   spec:v => { const [id, x] = v.split('.'); if (G.setSpec(id, x)) { buzz('soft'); save(); } },
   ctc:v => { const got = G.ctClaim(v); if (!got) return; buzz('signal'); toast('Contract complete: ' + Object.entries(got).slice(0, 3).map(([k, x]) => `+${fmt(x)} ${RES[k].s}`).join(' '), 'big'); save(); return true; },
-  voy:v => { if (G.depart(v, now())) { buzz('big'); toast('The Ark is under way'); scheduleNotifs(); } }, res:v => { if (G.research(v)) buzz('soft'); }, rep:() => G.buyRepeat(),
+  load:v => { const [s, id] = v.split('.'); if (!id || G.loadoutReady(id)) ui.load = {sys:s, id:id || null}; else toast('Missing crew or skill for this payload'); }, specopen:v => { ui.refit = v || null; },
+  voy:v => { if (G.depart(v, now(), loadFor(SYSTEMS.find(y => y.id === v)))) { buzz('big'); toast('The Ark is under way'); scheduleNotifs(); } }, res:v => { if (G.research(v)) buzz('soft'); }, rep:() => G.buyRepeat(),
   skbuy:v => { if (G.unlockSkill(v)) save(); },
   sktrain:v => { const sw = !!(S.training && now() < S.training.end); if (G.startSkill(v, now())) { toast(`${sw ? 'Switched to' : 'Training'}: ${SKILL[v].n}`); save(); scheduleNotifs(); } },
   skq:v => { if (G.enqueue(v, now())) { toast(`Queued: ${SKILL[v].n}`); save(); scheduleNotifs(); } },
@@ -2198,8 +2340,8 @@ document.addEventListener('click', e => {
   if (cv) {
     const r = cv.getBoundingClientRect(), m = r.width / 2;
     let best = null, bd = 28;
-    for (const s of SYSTEMS) { const [x, y] = starAt(s, m, zoomOf(cv)), d = Math.hypot(x - e.clientX + r.left, y - e.clientY + r.top); if (d < bd) { bd = d; best = s.id; } }
-    if (best) { ui.sys = best; render(); }
+    for (const s of SYSTEMS) { const [x, y] = prefs.starPlan ? mapProj(zoomOf(cv), m, m, m)(...planXY(s, m)) : starAt(s, m, zoomOf(cv)), d = Math.hypot(x - e.clientX + r.left, y - e.clientY + r.top); if (d < bd) { bd = d; best = s.id; } }
+    if (best) { ui.sys = best; ui.govPick = null; render(); showSys(); }
   }
 });
 /* Android back button: close dialog, else return to Base. Returns true when handled. */
