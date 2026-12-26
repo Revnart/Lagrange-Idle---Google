@@ -8,7 +8,7 @@ let panelInfo = true;
 try { panelInfo = localStorage.getItem(INFO_KEY) !== '0'; } catch (e) {}
 /* On/off choices made in ⚙ › Settings. Kept per device, outside the save file. */
 const PREF_KEY = 'lagrange.prefs.v1';
-const prefs = {starPlan:true, haptics:true, tapBuzz:true, anim:true, maps3d:true, stars:true, floats:true, awake:false, popups:true, welcome:true, facts:true, swipe:true, nMis:true, nVoy:true, nSkill:true, orbitron:false};
+const prefs = {haptics:true, tapBuzz:true, anim:true, maps3d:true, stars:true, floats:true, awake:false, popups:true, welcome:true, facts:true, swipe:true, nMis:true, nVoy:true, nSkill:true, orbitron:false};
 try { const p = JSON.parse(localStorage.getItem(PREF_KEY)) || {}; for (const k in prefs) if (typeof p[k] === 'boolean') prefs[k] = p[k]; } catch (e) {}
 /* Short, soft pulses (ms on, pause, on…). The browser ignores them on devices without a motor. */
 const BUZZ = {tap:8, soft:12, payload:[18, 60, 28], signal:[10, 50, 10], done:[20, 90, 20], big:[25, 80, 25, 80, 40]};
@@ -371,10 +371,7 @@ function vMap() {
   } else {
     if (S.voy) h += `<div class="flight-wrap"><canvas class="map flight" data-map="voyage" style="aspect-ratio:16/9"></canvas>${mapCtlBar('voyage')}</div><div class="d" style="margin-bottom:8px">${S.voy.ret ? 'Return leg to Sol: the Ark flips halfway to decelerate back into home orbit before launching again.' : 'Flip-and-burn: steady thrust, coast, a 180° turn at midpoint, then steady braking into orbit. Returns automatically in the same time.'}</div>`;
     h += eventCards();
-    const seg = (val, label) => `<button type="button" class="${prefs.starPlan === val ? 'on' : ''}" data-a="starview:${val ? 1 : 0}">${label}</button>`;
-    h += `<div class="panel"><div class="ph">${prefs.starPlan ? 'Jump network // not to scale' : 'Local stellar neighborhood // real positions'}</div><div class="viewseg">${seg(true, 'Routes')}${seg(false, 'Sky')}</div><canvas class="map" data-map="stars"></canvas>${mapCtlBar('stars')}<div class="pf">` +
-      (prefs.starPlan ? `<span style="color:var(--ok)">● settled</span> · ○ in range · <span style="color:var(--mute)">grey: out of range (${TANKS[S.tank || 0].ly} ly jumps)</span> · <span style="color:var(--gold)">gold centre: governor</span>. Tap a star to see its route.`
-        : `Real star coordinates around Sol (log scale: 10, 20, 40 ly rings). ${prefs.maps3d ? 'Drag with two fingers to rotate.' : ''} Tap a star to select.`) + '</div></div>';
+    h += `<div class="panel"><div class="ph">Local stellar neighborhood // ${prefs.maps3d ? '3D equatorial map' : 'Equatorial projection'}</div><canvas class="map" data-map="stars"></canvas>${mapCtlBar('stars')}<div class="pf"><span style="color:var(--ok)">◎ settled</span> · ● in range · ○ out of range (${TANKS[S.tank || 0].ly} ly jumps). Log scale: 10, 20, 40 ly rings. ${prefs.maps3d ? 'Pinch to zoom, drag with two fingers to rotate, tap a star.' : 'Pinch to zoom, tap a star.'}</div></div>`;
     const sys = SYSTEMS.find(x => x.id === ui.sys);
     if (sys) h += sysCard(sys);
     h += networkBlock();
@@ -1813,75 +1810,7 @@ function starAt(s, m, v) {
   const [wx, wy, wz] = starXYZ(s, m);
   return proj(wx, wy, wz);
 }
-/* Plan view: a schematic, not to scale. Direction around Sol follows the sky, spread out so names never pile up;
-   distance from Sol grows with light-years. The far expedition sits in its own corner. */
-const SHORT = {proxima:'Proxima', barnard:'Barnard', lalande:'Lalande', teegarden:'Teegarden', tauceti:'Tau Ceti', gj876:'Gliese 876', gj581:'Gliese 581', trappist:'TRAPPIST-1'};
-const PLAN_ORDER = SYSTEMS.filter(s => s.ly <= DEEP_LY).sort((a, b) => Math.atan2(a.y, a.x) - Math.atan2(b.y, b.x));
-function planXY(s, m) {
-  if (s.id === 'sol') return [0, 0];
-  if (s.ly > DEEP_LY) return [m * 0.66, m * 0.82];
-  const a = PLAN_ORDER.indexOf(s) / PLAN_ORDER.length * Math.PI * 2;
-  const r = m * (0.24 + 0.56 * Math.log(s.ly / 4) / Math.log(55 / 4));
-  return [Math.cos(a) * r, Math.sin(a) * r];
-}
-function drawPlan(cv) {
-  const [c, w] = fit(cv), m = w / 2, v = zoomOf(cv);
-  v.top = 0; v.bot = 0;
-  const proj = mapProj(v, m, m, m);
-  const pos = s => proj(...planXY(s, m));
-  const line = (a, b, col, width, dash, alpha = 1) => {
-    const p = pos(a), q = pos(b);
-    c.save(); c.strokeStyle = col; c.lineWidth = width; c.globalAlpha = alpha; c.setLineDash(dash || []);
-    c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(q[0], q[1]); c.stroke(); c.restore();
-  };
-  const routes = new Map(SYSTEMS.map(s => [s.id, G.route(s)]));
-  const targetId = S.voy ? S.voy.id : ui.sys, way = routes.get(targetId);
-  /* only the last jump of each route: a tree from Sol, not every possible pair */
-  for (const s of SYSTEMS) {
-    const r = routes.get(s.id);
-    if (!r || s.ly > DEEP_LY) continue;
-    const from = r.path[r.path.length - 2], to = r.path[r.path.length - 1];
-    if (S.col[s.id]) line(from, to, TC.ok, 1.4, null, 0.75);
-    else line(from, to, TC.acc, 1, [3, 4], 0.7);
-  }
-  if (way) for (let i = 1; i < way.path.length; i++) line(way.path[i - 1], way.path[i], TC.text, 2.2, S.col[way.path[i].id] ? null : [6, 4]);
-
-  const taken = [];
-  const sol = proj(0, 0);
-  mapDot(c, sol[0], sol[1], 7, MAP_SUN);
-  taken.push([sol[0] - 9, sol[1] - 9, 18, 18]);
-  for (const s of SYSTEMS) {
-    const [x, y] = pos(s), own = !!S.col[s.id], open = !!routes.get(s.id);
-    if (own) mapDot(c, x, y, 6, TC.ok);
-    else { c.strokeStyle = open ? TC.text : TC.mute; c.globalAlpha = open ? 1 : 0.6; c.lineWidth = open ? 1.6 : 1; c.beginPath(); c.arc(x, y, 5, 0, 7); c.stroke(); c.globalAlpha = 1; }
-    if (s.id === targetId) { c.strokeStyle = TC.text; c.lineWidth = 1.4; c.beginPath(); c.arc(x, y, 11, 0, 7); c.stroke(); }
-    if ((S.gov || {})[s.id]) mapDot(c, x, y, 2.2, MAP_SUN);
-    taken.push([x - 7, y - 7, 14, 14]);
-  }
-  c.lineWidth = 1;
-  const rank = s => s.id === targetId ? 0 : routes.get(s.id) && !S.col[s.id] ? 1 : S.col[s.id] ? 2 : 3;
-  mapLabel(c, taken, w, sol[0], sol[1], 10, [{text:'SOL', font:'600 11px CourierPrime, monospace', col:MAP_SUN}], true);
-  for (const s of [...SYSTEMS].sort((a, b) => rank(a) - rank(b))) {
-    const [x, y] = pos(s);
-    if (x < -4 || x > w + 4 || y < -4 || y > w + 4) continue;
-    const off = !routes.get(s.id);
-    const lines = [{text:SHORT[s.id] || s.name, font:(s.id === targetId ? '600 11px' : '11px') + ' CourierPrime, monospace', col:off ? TC.mute : TC.text}];
-    if (s.id === targetId || !S.col[s.id]) lines.push({text:`${s.ly} ly`, font:'9px CourierPrime, monospace', col:TC.mute});
-    mapLabel(c, taken, w, x, y, 9, lines, true);
-  }
-  if (S.voy) {
-    const t = SYSTEMS.find(s => s.id === S.voy.id), path = (routes.get(t.id) || {path:[{id:'sol'}, t]}).path;
-    const p = Math.max(0, Math.min(1, (now() - S.voy.start) / (S.voy.end - S.voy.start))), q = S.voy.ret ? 1 - p : p;
-    const pts = path.map(pos), lens = pts.slice(1).map((b, i) => Math.hypot(b[0] - pts[i][0], b[1] - pts[i][1]));
-    let left = q * lens.reduce((a, b) => a + b, 0), i = 0;
-    while (i < lens.length - 1 && left > lens[i]) left -= lens[i++];
-    const f = lens[i] ? left / lens[i] : 0;
-    mapDot(c, pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f, 4, MAP_SUN);
-  }
-  zoomTag(c, v, w - 8, w - 8);
-}
 function drawStars(cv) {
-  if (prefs.starPlan) return drawPlan(cv);
   const [c, w] = fit(cv), m = w / 2;
   const v = zoomOf(cv);
   v.top = 0; v.bot = 0;
@@ -1913,7 +1842,7 @@ function drawStars(cv) {
   for (const l of G.links()) {
     const [ax, ay, az] = starXYZ(l.a, m), [bx, by, bz] = starXYZ(l.b, m);
     const pa = proj(ax, ay, az), pb = proj(bx, by, bz);
-    c.strokeStyle = TC.ok; c.globalAlpha = l.open ? 0.65 : 0.24; c.lineWidth = l.open ? 1.2 : 0.9;
+    c.strokeStyle = TC.ok; c.globalAlpha = l.open ? 0.32 : 0.14; c.lineWidth = 0.9;
     c.beginPath(); c.moveTo(pa[0], pa[1]); c.lineTo(pb[0], pb[1]); c.stroke();
     c.globalAlpha = 1; c.lineWidth = 1;
   }
@@ -1925,7 +1854,7 @@ function drawStars(cv) {
     const [wx, wy, wz] = starXYZ(s, m);
     const pt = proj(wx, wy, wz);
     const foot = proj(wx, wy, 0);
-    return { s, wx, wy, wz, x: pt[0], y: pt[1], d: pt[2], sc: pt[3], fx: foot[0], fy: foot[1], target: targetId === s.id };
+    return { s, open: !!(S.col[s.id] || G.route(s)), wx, wy, wz, x: pt[0], y: pt[1], d: pt[2], sc: pt[3], fx: foot[0], fy: foot[1], target: targetId === s.id };
   }).sort((a, b) => a.d - b.d);
 
   /* Vertical drop-lines to the equatorial plane (Z = 0) so 3D altitude pops immediately */
@@ -1935,7 +1864,7 @@ function drawStars(cv) {
       if (Math.abs(o.wz) < 1.5) continue;
       const isCol = !!S.col[o.s.id];
       c.strokeStyle = o.target ? TC.acc : isCol ? TC.ok : TC.mute;
-      c.globalAlpha = o.target ? 0.65 : isCol ? 0.4 : 0.2;
+      c.globalAlpha = o.target ? 0.55 : isCol ? 0.28 : 0.13;
       c.beginPath(); c.moveTo(o.fx, o.fy); c.lineTo(o.x, o.y); c.stroke();
       c.globalAlpha = o.target ? 0.7 : 0.25;
       c.fillStyle = o.target ? TC.acc : TC.mute;
@@ -1976,7 +1905,8 @@ function drawStars(cv) {
     const col = target || S.col[s.id] ? TC.text : (SPC[s.spec[0]] || TC.mute);
     const rad = (target ? 4.4 : S.col[s.id] ? 3.8 : 3.2) * Math.max(0.75, Math.min(1.45, o.sc / v.z));
     c.globalAlpha = target || S.col[s.id] ? 1 : depthF;
-    mapDot(c, x, y, rad, col);
+    if (o.open || target) mapDot(c, x, y, rad, col);
+    else { c.globalAlpha *= 0.75; c.strokeStyle = col; c.lineWidth = 1.2; c.beginPath(); c.arc(x, y, rad - 0.4, 0, 7); c.stroke(); c.lineWidth = 1; }
     c.globalAlpha = 1;
     if (S.col[s.id]) { c.strokeStyle = TC.ok; c.lineWidth = 1; c.beginPath(); c.arc(x, y, rad + 3.2, 0, 7); c.stroke(); }
     if (target) {
@@ -1997,7 +1927,7 @@ function drawStars(cv) {
   /* Target first, then colonies, then nearest */
   const rank = o => o.target ? 0 : S.col[o.s.id] ? 1 : 2;
   for (const o of [...stars].sort((a, b) => rank(a) - rank(b) || a.s.ly - b.s.ly)) {
-    const lines = [{text: o.s.name, font: (o.target ? '600 11px' : '10px') + ' CourierPrime, monospace', col: TC.text}];
+    const lines = [{text: o.s.name, font: (o.target ? '600 11px' : '10px') + ' CourierPrime, monospace', col: o.open || o.target ? TC.text : TC.mute}];
     if (o.target) lines.push({text: (!S.voy ? 'TARGET · ' + o.s.ly + ' LY' : S.voy.ret ? 'RETURNING TO SOL' : 'TRANSIT IN PROGRESS') + (o.s.z !== undefined ? ` · Z${o.s.z >= 0 ? '+' : ''}${o.s.z.toFixed(1)}` : ''), font: '9px CourierPrime, monospace', col: TC.mute});
     if (o.x > -4 && o.x < w + 4 && o.y > -4 && o.y < w + 4) mapLabel(c, taken, w, o.x, o.y, o.target ? 16 : 9, lines, o.target);
   }
@@ -2200,7 +2130,6 @@ function milestone(count, buy) {
 /* Bring the colony card into view once it has been drawn */
 const showSys = () => setTimeout(() => { const el = $('#syscard'); if (el) el.scrollIntoView({block: 'start', behavior: 'smooth'}); }, 30);
 const ACTIONS = {
-  starview:v => { setPref('starPlan', v === '1'); },
   rock:v => { const a = ROCKS.find(x => x.id === v); if (a) modal(rockCard(a)); },
   sky:v => { setSkyDays(+v ? skyDays + +v : 0); },
   gobase:v => { ACTIONS.close(); flash = {id: v, until: now() + 2600}; ui.tab = 'map'; ui.sub.map = 'sol'; setTimeout(() => { const el = $('#b-' + v); if (el) el.scrollIntoView({block: 'center'}); }, 60); },
@@ -2340,7 +2269,7 @@ document.addEventListener('click', e => {
   if (cv) {
     const r = cv.getBoundingClientRect(), m = r.width / 2;
     let best = null, bd = 28;
-    for (const s of SYSTEMS) { const [x, y] = prefs.starPlan ? mapProj(zoomOf(cv), m, m, m)(...planXY(s, m)) : starAt(s, m, zoomOf(cv)), d = Math.hypot(x - e.clientX + r.left, y - e.clientY + r.top); if (d < bd) { bd = d; best = s.id; } }
+    for (const s of SYSTEMS) { const [x, y] = starAt(s, m, zoomOf(cv)), d = Math.hypot(x - e.clientX + r.left, y - e.clientY + r.top); if (d < bd) { bd = d; best = s.id; } }
     if (best) { ui.sys = best; ui.govPick = null; render(); showSys(); }
   }
 });
